@@ -105,6 +105,6 @@ public class DuskbloomCropBlock extends CropBlock {
         if (!(level instanceof Level real)) {
             return false;
         }
-        return !real.dimensionType().hasSkyLight() || !real.isDay();
+        return !real.dimensionType().hasSkyLight() || !real.isBrightOutside();
     }
 }

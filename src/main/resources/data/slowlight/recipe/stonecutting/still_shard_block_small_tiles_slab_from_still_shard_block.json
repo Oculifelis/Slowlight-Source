@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:still_shard_block"
-  },
+  "ingredient": "slowlight:still_shard_block",
   "result": {
     "id": "slowlight:still_shard_block_small_tiles_slab",
     "count": 2

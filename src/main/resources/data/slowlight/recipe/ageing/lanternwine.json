@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "slowlight:lanternfruit_must"
-  },
+  "ingredient": "slowlight:lanternfruit_must",
   "result": {
     "id": "slowlight:lanternwine",
     "count": 1

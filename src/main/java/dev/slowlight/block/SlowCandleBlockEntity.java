@@ -3,9 +3,7 @@ package dev.slowlight.block;
 import dev.slowlight.SlowlightCrafts;
 import dev.slowlight.recipe.AgeingRecipe;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -14,6 +12,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * How long the candle has burned. It burns by the world's clock, not while someone watches: light it, go away for two
@@ -115,22 +115,22 @@ public class SlowCandleBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        tag.putString("State", burn.id);
-        tag.putLong("Burned", burned);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putString("State", burn.id);
+        output.putLong("Burned", burned);
         if (burn == Burn.LIT) {
-            tag.putLong("LitAt", litAt);
+            output.putLong("LitAt", litAt);
         }
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        burned = tag.getLong("Burned");
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        burned = input.getLongOr("Burned", 0L);
         // Saves from before 0.8.1 have no State: a LitAt of -1 meant out. A lit burn without its start time is out.
-        long at = tag.contains("LitAt") ? tag.getLong("LitAt") : -1L;
-        burn = tag.contains("State") ? Burn.byId(tag.getString("State")) : at >= 0L ? Burn.LIT : Burn.OUT;
+        long at = input.getLongOr("LitAt", -1L);
+        burn = input.getString("State").map(Burn::byId).orElse(at >= 0L ? Burn.LIT : Burn.OUT);
         if (burn == Burn.LIT && at < 0L) {
             burn = Burn.OUT;
         }

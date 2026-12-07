@@ -8,7 +8,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.WeatheringCopper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import static dev.slowlight.autotest.ServerChecks.check;
 
@@ -21,12 +21,12 @@ final class OverrideChecks {
     private OverrideChecks() {}
 
     static void run(MinecraftServer server) {
-        Object r = server.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("slowlight", "ageing/podzol")).map(h -> (Object) h.value()).orElse(null);
+        Object r = Autotime.recipe(server, Identifier.fromNamespaceAndPath("slowlight", "ageing/podzol")).map(h -> (Object) h.value()).orElse(null);
         check("data.override.ageing_days", r instanceof AgeingRecipe a && a.days() == 9,
                 "podzol " + (r instanceof AgeingRecipe a ? a.days() + " days (shipped 4)" : "missing"));
-        r = server.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("slowlight", "transit/soul_mosaic_glass")).map(h -> (Object) h.value()).orElse(null);
-        check("data.override.transit_result", r instanceof TransitRecipe t && t.result().is(Items.SOUL_SAND) && t.result().getCount() == 2,
-                "light blue glass to the Nether gives " + (r instanceof TransitRecipe t ? t.result() : "nothing"));
+        r = Autotime.recipe(server, Identifier.fromNamespaceAndPath("slowlight", "transit/soul_mosaic_glass")).map(h -> (Object) h.value()).orElse(null);
+        check("data.override.transit_result", r instanceof TransitRecipe t && t.resultStack().is(Items.SOUL_SAND) && t.resultStack().getCount() == 2,
+                "light blue glass to the Nether gives " + (r instanceof TransitRecipe t ? t.resultStack() : "nothing"));
         Block slab = block("gloamwood_slab"), next = WeatheringCopper.getNext(slab).orElse(null);
         check("data.override.weathering", next == Blocks.SMOOTH_STONE_SLAB, "gloamwood_slab weathers to " + next);
         Block sand = WeatheringCopper.getNext(Blocks.CUT_SANDSTONE).orElse(null);
@@ -34,6 +34,6 @@ final class OverrideChecks {
     }
 
     private static Block block(String path) {
-        return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("slowlight", path));
+        return BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("slowlight", path));
     }
 }

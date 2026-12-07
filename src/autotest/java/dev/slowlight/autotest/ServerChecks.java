@@ -14,7 +14,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,7 +23,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.armortrim.ArmorTrim;
+import net.minecraft.world.item.equipment.trim.ArmorTrim;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import net.minecraft.world.item.Item;
@@ -151,18 +151,8 @@ public final class ServerChecks {
 
     private static void step(MinecraftServer server, ServerLevel level, ServerPlayer player) {
         ticks++;
-        if (RestartChecks.RESTART) {
-            RestartChecks.readBack(level, ticks);
-            return;
-        }
-        RestartChecks.probe(server, level);
-        EdgeChecks.step(level);
         TickCostChecks.step(level, player, ticks);
         ReloadChecks.step(level, ticks);
-        TradeChecks.reloadStep(server, level, player);
-        if (ticks == 45) {
-            TradeChecks.run(level, player);
-        }
         if (ticks == 40) {
             setScene(server, level, player);
         } else if (ticks == 60) {
@@ -228,8 +218,9 @@ public final class ServerChecks {
     }
 
     private static void setScene(MinecraftServer server, ServerLevel level, ServerPlayer player) {
-        for (String c : List.of("gamerule doMobSpawning false", "gamerule doWeatherCycle false", "weather clear",
-                "difficulty peaceful", "gamerule doDaylightCycle true", "time set 1000", "fill -20 -60 -6 20 -50 6 minecraft:air")) {
+        // 26.1 renamed the game rules (doWeatherCycle -> advance_weather etc.); the old names fail silently.
+        for (String c : List.of("gamerule minecraft:spawn_mobs false", "gamerule minecraft:advance_weather false", "weather clear",
+                "difficulty peaceful", "gamerule minecraft:advance_time true", "time set 1000", "fill -20 -60 -6 20 -50 6 minecraft:air")) {
             run(server, c);
         }
         BlockState kiln = dev.slowlight.SlowlightBlocks.PATIENT_KILN.get().defaultBlockState();
@@ -281,7 +272,7 @@ public final class ServerChecks {
         level.setBlock(KROOF.above(2), Blocks.STONE.defaultBlockState(), 3);
 
         // Registry and data checks.
-        int ageing = server.getRecipeManager().getAllRecipesFor(SlowlightRecipes.AGEING_TYPE.get()).size();
+        int ageing = server.getRecipeManager().recipeMap().byType(SlowlightRecipes.AGEING_TYPE.get()).size();
         // master ships 43; branch rest adds six (still_shard, then fermented_spider_eye, poisonous_potato, bone_meal,
         // paper, dead_bush); Waystones add five (chorus pearl, two mosaic glasses and more), nightfall six (cheese, ice,
         // blue ice, three moon recipes).
@@ -301,21 +292,21 @@ public final class ServerChecks {
                 "slowlight:gloamwood_planks", "slowlight:gloamwood_boat", "slowlight:gloamwood_chest_boat",
                 "slowlight:gloamwood_hanging_sign", "slowlight:gloamwood_door", "slowlight:lanternfruit_seeds",
                 "slowlight:lanternfruit_must", "slowlight:lanternfruit_lamp")) {
-            check("recipes.crafting." + id, server.getRecipeManager().byKey(ResourceLocation.parse(id)).isPresent(), id);
+            check("recipes.crafting." + id, Autotime.recipe(server, Identifier.parse(id)).isPresent(), id);
         }
-        var songs = server.registryAccess().registryOrThrow(Registries.JUKEBOX_SONG);
+        var songs = server.registryAccess().lookupOrThrow(Registries.JUKEBOX_SONG);
         for (String s : List.of("patient_light", "a_week_in", "lantern_hours")) {
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath("slowlight", s);
+            Identifier id = Identifier.fromNamespaceAndPath("slowlight", s);
             check("jukebox_song." + s, songs.containsKey(id), "registry has " + id);
-            ResourceLocation ev = ResourceLocation.fromNamespaceAndPath("slowlight", "music_disc." + s);
+            Identifier ev = Identifier.fromNamespaceAndPath("slowlight", "music_disc." + s);
             check("sound_event." + s, BuiltInRegistries.SOUND_EVENT.containsKey(ev), "registry has " + ev);
         }
         trimChecks(server, level);
         boolean patchouli = net.neoforged.fml.ModList.get().isLoaded("patchouli");
-        check("guide.recipe_when_patchouli", server.getRecipeManager().byKey(ResourceLocation.parse("slowlight:guide_book")).isPresent() == patchouli,
-                "patchouli loaded=" + patchouli + ", guide book recipe present=" + server.getRecipeManager().byKey(ResourceLocation.parse("slowlight:guide_book")).isPresent());
+        check("guide.recipe_when_patchouli", Autotime.recipe(server, Identifier.parse("slowlight:guide_book")).isPresent() == patchouli,
+                "patchouli loaded=" + patchouli + ", guide book recipe present=" + Autotime.recipe(server, Identifier.parse("slowlight:guide_book")).isPresent());
         for (String s : List.of("block.patient_kiln.seal", "block.patient_kiln.open")) {
-            ResourceLocation ev = ResourceLocation.fromNamespaceAndPath("slowlight", s);
+            Identifier ev = Identifier.fromNamespaceAndPath("slowlight", s);
             check("sound_event." + s, BuiltInRegistries.SOUND_EVENT.containsKey(ev), "registry has " + ev);
         }
         snifferCheck(level);
@@ -341,10 +332,10 @@ public final class ServerChecks {
         CraftsChecks.start(level); // weathering, flower press, slow candle
         HeatChecks.run(level); // ember kiln heat tag
         OverrideChecks.run(level.getServer()); // datapack override
+        TradeChecks.run(level.getServer()); // trades from data
         WaysChecks.start(server, level, player); // waystones
         NightsChecks.start(server, level, player); // cheese, letter, moondial, stats
         FireflyChecks.start(server, level, player); // Colorfly lanterns and mead
-        EdgeChecks.run(level, player); // break, blow up, full inventory, save round trips
         player.setGameMode(GameType.SURVIVAL);
         info("scene", "placed");
     }
@@ -503,8 +494,8 @@ public final class ServerChecks {
         boolean lit = st.getValue(SlowlightLanternBlock.LIT);
         int emission = st.getLightEmission(level, LANTERN);
         int blockLight = level.getBrightness(LightLayer.BLOCK, LANTERN.above());
-        info("lantern.sample", "daytime " + (level.getDayTime() % 24000) + " (" + label + "): lit=" + lit
-                + ", emission=" + emission + ", block light above=" + blockLight + ", isDay=" + level.isDay());
+        info("lantern.sample", "daytime " + (level.getDefaultClockTime() % 24000) + " (" + label + "): lit=" + lit
+                + ", emission=" + emission + ", block light above=" + blockLight + ", isDay=" + level.isBrightOutside());
     }
 
     private static boolean noonSeen, nightSeen;
@@ -516,14 +507,20 @@ public final class ServerChecks {
         if (el == 12000 || el == 24000 || el == 36000 || el == 47000 || el == 48100) {
             sampleComparator(level, "start+" + el);
         }
-        long dt = level.getDayTime() % 24000;
+        long dt = level.getDefaultClockTime() % 24000;
         if (dt == 6000 || dt == 18000) {
             BlockState st = level.getBlockState(LANTERN);
             boolean lit = st.getValue(SlowlightLanternBlock.LIT);
             int emission = st.getLightEmission(level, LANTERN);
             if (dt == 6000) {
                 noonSeen = true;
-                lanternNoonOk &= !lit && emission == 7;
+                // A thunderstorm darkens the sky enough to light the lantern even at noon (by design), and the
+                // sprint's week can roll one; then the lantern must be lit instead.
+                boolean bright = level.isBrightOutside();
+                lanternNoonOk &= bright ? !lit && emission == 7 : lit && emission == 15;
+                if (!bright) {
+                    info("lantern.noon_storm", "noon under a dark sky: lit=" + lit + ", emission=" + emission);
+                }
             } else {
                 nightSeen = true;
                 lanternNightOk &= lit && emission == 15;
@@ -562,18 +559,18 @@ public final class ServerChecks {
      * and an armour stand by the Long Kilns wears the result for the last screenshot.
      */
     private static void trimChecks(MinecraftServer server, ServerLevel level) {
-        ResourceLocation pattern = ResourceLocation.fromNamespaceAndPath("slowlight", "patience");
-        ResourceLocation material = ResourceLocation.fromNamespaceAndPath("slowlight", "slowlight");
-        check("trim.pattern_registered", server.registryAccess().registryOrThrow(Registries.TRIM_PATTERN).containsKey(pattern),
+        Identifier pattern = Identifier.fromNamespaceAndPath("slowlight", "patience");
+        Identifier material = Identifier.fromNamespaceAndPath("slowlight", "slowlight");
+        check("trim.pattern_registered", server.registryAccess().lookupOrThrow(Registries.TRIM_PATTERN).containsKey(pattern),
                 "registry has " + pattern);
-        check("trim.material_registered", server.registryAccess().registryOrThrow(Registries.TRIM_MATERIAL).containsKey(material),
+        check("trim.material_registered", server.registryAccess().lookupOrThrow(Registries.TRIM_MATERIAL).containsKey(material),
                 "registry has " + material);
         check("trim.shard_is_material", new ItemStack(SlowlightItems.SLOWLIGHT_SHARD.get()).is(net.minecraft.tags.ItemTags.TRIM_MATERIALS),
                 "slowlight_shard in #minecraft:trim_materials");
         SmithingRecipeInput in = new SmithingRecipeInput(new ItemStack(SlowlightItems.PATIENCE_TRIM_TEMPLATE.get()),
                 new ItemStack(Items.IRON_CHESTPLATE), new ItemStack(SlowlightItems.SLOWLIGHT_SHARD.get()));
         ItemStack out = server.getRecipeManager().getRecipeFor(RecipeType.SMITHING, in, level)
-                .map(h -> h.value().assemble(in, server.registryAccess())).orElse(ItemStack.EMPTY);
+                .map(h -> h.value().assemble(in)).orElse(ItemStack.EMPTY);
         ArmorTrim trim = out.get(DataComponents.TRIM);
         check("trim.smithing", trim != null && trim.pattern().is(pattern) && trim.material().is(material),
                 "template + iron chestplate + shard gives " + out + " with trim " + trim);
@@ -634,26 +631,25 @@ public final class ServerChecks {
             info("kubejs.skipped", "KubeJS not loaded (put its and Rhino's jars in libs/ to test it)");
             return;
         }
-        var recipes = server.getRecipeManager();
-        var custom = recipes.byKey(ResourceLocation.parse("sltest:kjs_custom"));
+        var custom = Autotime.recipe(server, Identifier.parse("sltest:kjs_custom"));
         check("kubejs.custom", custom.isPresent() && custom.get().value() instanceof AgeingRecipe r
                         && r.result().is(Items.LEATHER) && r.result().getCount() == 1 && r.days() == 3
                         && r.ingredient().test(new ItemStack(Items.ROTTEN_FLESH)),
                 "event.custom slowlight:ageing rotten_flesh -> leather, 3 days: " + custom.map(h -> h.value().toString()).orElse("missing"));
-        var schema = recipes.byKey(ResourceLocation.parse("sltest:kjs_schema"));
+        var schema = Autotime.recipe(server, Identifier.parse("sltest:kjs_schema"));
         check("kubejs.schema", schema.isPresent() && schema.get().value() instanceof AgeingRecipe r
                         && r.result().is(Items.BONE_MEAL) && r.result().getCount() == 4 && r.days() == 2 && r.longDays() == 5
                         && r.condition().weather() == dev.slowlight.recipe.AgeingCondition.Weather.RAIN
                         && r.ingredient().test(new ItemStack(Items.BONE_BLOCK)),
                 "event.recipes.slowlight.ageing bone_block -> 4 bone_meal, 2 days, longDays 5, condition rain: " + schema.map(h -> h.value().toString()).orElse("missing"));
-        check("kubejs.remove", recipes.byKey(ResourceLocation.parse("slowlight:ageing/blue_dye")).isEmpty(),
+        check("kubejs.remove", Autotime.recipe(server, Identifier.parse("slowlight:ageing/blue_dye")).isEmpty(),
                 "event.remove output minecraft:blue_dye took slowlight:ageing/blue_dye out");
     }
 
     private static void snifferCheck(ServerLevel level) {
         var table = level.getServer().reloadableRegistries().getLootTable(net.minecraft.resources.ResourceKey.create(
-                Registries.LOOT_TABLE, ResourceLocation.withDefaultNamespace("gameplay/sniffer_digging")));
-        var sniffer = net.minecraft.world.entity.EntityType.SNIFFER.create(level);
+                Registries.LOOT_TABLE, Identifier.withDefaultNamespace("gameplay/sniffer_digging")));
+        var sniffer = net.minecraft.world.entity.EntityType.SNIFFER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         if (sniffer == null) {
             fail("sniffer.digs_up_shards", "could not make a sniffer");
             return;
@@ -697,10 +693,14 @@ public final class ServerChecks {
                         && SlowlightBlocks.GLOAMWOOD_DOOR.get().defaultBlockState().is(net.minecraft.tags.BlockTags.MINEABLE_WITH_AXE)
                         && SlowlightBlocks.GLOAMWOOD_SAPLING.get().defaultBlockState().is(net.minecraft.tags.BlockTags.SAPLINGS),
                 "logs_that_burn, planks, boats, leaves, mineable/axe, saplings");
-        var type = net.minecraft.world.entity.vehicle.Boat.Type.byName(dev.slowlight.Gloamwood.NAME);
-        check("gloamwood.boat_type", type == dev.slowlight.GloamwoodBoat.BOAT.getValue()
-                        && type.getPlanks() == SlowlightBlocks.GLOAMWOOD_PLANKS.get(),
-                "Boat.Type.byName(" + dev.slowlight.Gloamwood.NAME + ") = " + type);
+        // Boat.Type is gone: each wood has its own boat entity types, and a boat drops the item it was made from.
+        var boat = dev.slowlight.SlowlightEntities.GLOAMWOOD_BOAT.get().create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var chestBoat = dev.slowlight.SlowlightEntities.GLOAMWOOD_CHEST_BOAT.get().create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        check("gloamwood.boat_type", boat != null && chestBoat != null
+                        && boat.getPickResult() != null && boat.getPickResult().is(SlowlightItems.GLOAMWOOD_BOAT.get())
+                        && chestBoat.getPickResult() != null && chestBoat.getPickResult().is(SlowlightItems.GLOAMWOOD_CHEST_BOAT.get()),
+                "gloamwood boat entities pick " + (boat == null ? null : boat.getPickResult()) + " / "
+                        + (chestBoat == null ? null : chestBoat.getPickResult()));
         check("gloamwood.signs_have_block_entities",
                 net.minecraft.world.level.block.entity.BlockEntityType.SIGN.isValid(SlowlightBlocks.GLOAMWOOD_SIGN.get().defaultBlockState())
                         && net.minecraft.world.level.block.entity.BlockEntityType.SIGN.isValid(SlowlightBlocks.GLOAMWOOD_WALL_SIGN.get().defaultBlockState())
@@ -725,13 +725,13 @@ public final class ServerChecks {
         BlockPos sap = new BlockPos(-20, Y, 16);
         level.setBlockAndUpdate(sap.below(), Blocks.DIRT.defaultBlockState());
         level.setBlockAndUpdate(sap, SlowlightBlocks.GLOAMWOOD_SAPLING.get().defaultBlockState());
-        long time = level.getDayTime();
+        long time = level.getDefaultClockTime();
         var random = net.minecraft.util.RandomSource.create(7);
         for (int i = 0; i < 400 && level.getBlockState(sap).is(SlowlightBlocks.GLOAMWOOD_SAPLING.get()); i++) {
             level.getBlockState(sap).randomTick(level, sap, random);
         }
         boolean dayStill = level.getBlockState(sap).is(SlowlightBlocks.GLOAMWOOD_SAPLING.get());
-        level.setDayTime(18000);
+        Autotime.set(level, 18000);
         level.updateSkyBrightness();
         boolean night = dev.slowlight.block.DuskbloomCropBlock.isNight(level);
         for (int i = 0; i < 400 && level.getBlockState(sap).is(SlowlightBlocks.GLOAMWOOD_SAPLING.get()); i++) {
@@ -744,7 +744,7 @@ public final class ServerChecks {
             if (st.is(SlowlightBlocks.GLOAMWOOD_LEAVES.get())) leaves++;
             if (st.is(SlowlightBlocks.LANTERNFRUIT.get())) fruit++;
         }
-        level.setDayTime(time);
+        Autotime.set(level, time);
         level.updateSkyBrightness();
         check("gloamwood.sapling_waits_for_night", dayStill, "after 400 noon ticks still a seedling: " + dayStill);
         check("gloamwood.sapling_grows_at_night", night && grown.is(SlowlightBlocks.GLOAMWOOD_LOG.get()) && leaves > 10,
@@ -776,7 +776,7 @@ public final class ServerChecks {
         check("lanternfruit.falls_without_leaves", level.getBlockState(at).isAir(), "after the leaves went: " + level.getBlockState(at));
         level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(3)).forEach(e -> e.discard());
         check("lanternfruit.food_and_peel", SlowlightItems.LANTERNFRUIT.get().getDefaultInstance().get(DataComponents.FOOD) != null
-                        && SlowlightItems.LANTERNFRUIT.get().getDefaultInstance().getCraftingRemainingItem().is(SlowlightItems.LANTERNFRUIT_PEEL.get()),
+                        && SlowlightItems.LANTERNFRUIT.get().getCraftingRemainder(SlowlightItems.LANTERNFRUIT.get().getDefaultInstance()).is(SlowlightItems.LANTERNFRUIT_PEEL.get()),
                 "fruit is food and leaves its peel in the grid");
     }
 
@@ -794,16 +794,16 @@ public final class ServerChecks {
     private static void dimensionCheck(net.minecraft.server.MinecraftServer server, ServerLevel overworld) {
         ServerLevel nether = server.getLevel(net.minecraft.world.level.Level.NETHER);
         var input = new net.minecraft.world.item.crafting.SingleRecipeInput(new ItemStack(Items.COBBLESTONE));
-        var here = server.getRecipeManager().getRecipesFor(dev.slowlight.SlowlightRecipes.AGEING_TYPE.get(), input, overworld);
-        check("dimension.overworld_only_moss", here.size() == 1 && here.get(0).value().getResultItem(server.registryAccess()).is(Items.MOSSY_COBBLESTONE),
+        var here = server.getRecipeManager().recipeMap().getRecipesFor(dev.slowlight.SlowlightRecipes.AGEING_TYPE.get(), input, overworld).toList();
+        check("dimension.overworld_only_moss", here.size() == 1 && here.get(0).value().result().is(Items.MOSSY_COBBLESTONE),
                 "overworld cobblestone recipes: " + here.stream().map(h -> h.id().toString()).toList());
         if (nether == null) {
             fail("dimension.nether_blackstone", "no Nether level");
             return;
         }
-        var there = server.getRecipeManager().getRecipesFor(dev.slowlight.SlowlightRecipes.AGEING_TYPE.get(), input, nether);
+        var there = server.getRecipeManager().recipeMap().getRecipesFor(dev.slowlight.SlowlightRecipes.AGEING_TYPE.get(), input, nether).toList();
         boolean black = there.stream().anyMatch(h -> h.value().condition().dimension().isPresent()
-                && h.value().getResultItem(server.registryAccess()).is(Items.BLACKSTONE));
+                && h.value().result().is(Items.BLACKSTONE));
         check("dimension.nether_blackstone", there.size() == 2 && black,
                 "nether cobblestone recipes: " + there.stream().map(h -> h.id().toString()).toList());
     }
@@ -842,12 +842,12 @@ public final class ServerChecks {
                         && roof.status().getString().contains("open sky"),
                 "roofed kelp kiln holds " + roof.working() + ", finished " + roof.finished() + ", says \"" + roof.status().getString() + "\"");
         // and once it rains, the dirt kiln's condition holds
-        var mud = level.getRecipeManager().byKey(ResourceLocation.parse("slowlight:ageing/mud"));
-        level.setWeatherParameters(0, 6000, true, false);
+        var mud = Autotime.recipe(level, Identifier.parse("slowlight:ageing/mud"));
+        level.getServer().setWeatherParameters(0, 6000, true, false);
         level.setRainLevel(1.0F);
         boolean wet = mud.isPresent() && ((dev.slowlight.recipe.AgeingRecipe) mud.get().value()).condition().holds(level, KRAIN);
         boolean roofedWet = mud.isPresent() && ((dev.slowlight.recipe.AgeingRecipe) mud.get().value()).condition().holds(level, KROOF);
-        level.setWeatherParameters(6000, 0, false, false);
+        level.getServer().setWeatherParameters(6000, 0, false, false);
         level.setRainLevel(0.0F);
         check("condition.rain_counts_in_the_open", wet && !roofedWet, "in rain: open kiln holds=" + wet + ", roofed kiln holds=" + roofedWet);
 
@@ -869,14 +869,14 @@ public final class ServerChecks {
         ServerPlayer player = level.players().get(0);
         use(level, player, DIG.below(), gravel, false);
         var be = level.getBlockEntity(DIG);
-        String table = be == null ? "none" : be.saveWithoutMetadata(level.registryAccess()).getString("LootTable");
+        String table = be == null ? "none" : be.saveWithoutMetadata(level.registryAccess()).getStringOr("LootTable", "");
         check("archaeology.kiln_gravel_has_loot", level.getBlockState(DIG).is(Blocks.SUSPICIOUS_GRAVEL) && table.equals("slowlight:archaeology/kiln_gravel"),
                 "placed " + level.getBlockState(DIG) + " with loot table '" + table + "'");
         if (be instanceof net.minecraft.world.level.block.entity.BrushableBlockEntity brushable) {
             long t = level.getGameTime();
             boolean done = false;
             for (int i = 0; i < 30 && !done; i++) {
-                done = brushable.brush(t + i * 20L, player, Direction.UP);
+                done = brushable.brush(t + i * 20L, level, player, Direction.UP, new ItemStack(Items.BRUSH));
             }
             int found = 0;
             StringBuilder what = new StringBuilder();

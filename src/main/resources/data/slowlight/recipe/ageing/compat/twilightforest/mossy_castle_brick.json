@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:castle_brick"
-  },
+  "ingredient": "twilightforest:castle_brick",
   "result": {
     "id": "twilightforest:mossy_castle_brick",
     "count": 1

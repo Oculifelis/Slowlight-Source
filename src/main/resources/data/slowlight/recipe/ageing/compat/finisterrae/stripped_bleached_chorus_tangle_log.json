@@ -1,0 +1,20 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "finisterrae"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": "finisterrae:stripped_chorus_tangle_log",
+  "result": {
+    "id": "finisterrae:stripped_bleached_chorus_tangle_log",
+    "count": 1
+  },
+  "days": 3,
+  "condition": {
+    "sky": "open",
+    "weather": "clear",
+    "time": "day"
+  }
+}

@@ -5,9 +5,7 @@
     "HHH"
   ],
   "key": {
-    "H": {
-      "item": "slowlight:hollowstone"
-    }
+    "H": "slowlight:hollowstone"
   },
   "result": {
     "id": "slowlight:hollowstone_slab",

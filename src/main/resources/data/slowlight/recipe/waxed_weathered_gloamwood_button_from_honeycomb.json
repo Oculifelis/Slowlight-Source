@@ -3,12 +3,8 @@
   "category": "building",
   "group": "slowlight_waxed_gloamwood",
   "ingredients": [
-    {
-      "item": "slowlight:weathered_gloamwood_button"
-    },
-    {
-      "item": "minecraft:honeycomb"
-    }
+    "slowlight:weathered_gloamwood_button",
+    "minecraft:honeycomb"
   ],
   "result": {
     "id": "slowlight:waxed_weathered_gloamwood_button",

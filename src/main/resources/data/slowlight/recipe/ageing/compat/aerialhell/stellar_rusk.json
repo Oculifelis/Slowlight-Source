@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:stellar_bread"
-  },
+  "ingredient": "aerialhell:stellar_bread",
   "result": {
     "id": "slowlight:stellar_rusk",
     "count": 1

@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:cooked_venison"
-  },
+  "ingredient": "twilightforest:cooked_venison",
   "result": {
     "id": "twilightforest:venison_jerky",
     "count": 1

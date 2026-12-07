@@ -3,12 +3,8 @@
   "category": "building",
   "group": "slowlight_waxed_gloamwood",
   "ingredients": [
-    {
-      "item": "slowlight:silvered_stripped_gloamwood_wood"
-    },
-    {
-      "item": "minecraft:honeycomb"
-    }
+    "slowlight:silvered_stripped_gloamwood_wood",
+    "minecraft:honeycomb"
   ],
   "result": {
     "id": "slowlight:waxed_silvered_stripped_gloamwood_wood",

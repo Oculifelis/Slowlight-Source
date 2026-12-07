@@ -1,8 +1,8 @@
 package dev.slowlight;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.DecoratedPotPattern;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -15,11 +15,11 @@ public final class SlowlightPotPatterns {
             DeferredRegister.create(Registries.DECORATED_POT_PATTERN, Slowlight.MOD_ID);
 
     public static final ResourceKey<DecoratedPotPattern> PATIENCE = ResourceKey.create(
-            Registries.DECORATED_POT_PATTERN, ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "patience"));
+            Registries.DECORATED_POT_PATTERN, Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "patience"));
 
     static {
         PATTERNS.register("patience", () -> new DecoratedPotPattern(
-                ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "patience_pottery_pattern")));
+                Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "patience_pottery_pattern")));
     }
 
     private SlowlightPotPatterns() {

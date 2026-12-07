@@ -1,12 +1,12 @@
 package dev.slowlight.recipe;
 
 import dev.slowlight.SlowlightNights;
-import net.minecraft.core.HolderLookup;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.WrittenBookContent;
-import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
@@ -14,9 +14,9 @@ import net.minecraft.world.level.Level;
 
 /** A signed book and a honeycomb, anywhere in the grid: a Letter to Later holding that book. */
 public class LetterRecipe extends CustomRecipe {
-    public LetterRecipe(CraftingBookCategory category) {
-        super(category);
-    }
+    public static final LetterRecipe INSTANCE = new LetterRecipe();
+    public static final RecipeSerializer<LetterRecipe> SERIALIZER =
+            new RecipeSerializer<>(MapCodec.unit(INSTANCE), StreamCodec.unit(INSTANCE));
 
     @Override
     public boolean matches(CraftingInput input, Level level) {
@@ -44,7 +44,7 @@ public class LetterRecipe extends CustomRecipe {
     }
 
     @Override
-    public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
+    public ItemStack assemble(CraftingInput input) {
         ItemStack book = book(input);
         if (book.isEmpty()) {
             return ItemStack.EMPTY;
@@ -58,12 +58,7 @@ public class LetterRecipe extends CustomRecipe {
     }
 
     @Override
-    public boolean canCraftInDimensions(int width, int height) {
-        return width * height >= 2;
-    }
-
-    @Override
-    public RecipeSerializer<?> getSerializer() {
+    public RecipeSerializer<LetterRecipe> getSerializer() {
         return SlowlightNights.LETTER_RECIPE.get();
     }
 }

@@ -3,9 +3,7 @@
   "category": "building",
   "group": "wooden_slab",
   "key": {
-    "#": {
-      "item": "slowlight:gloamwood_planks"
-    }
+    "#": "slowlight:gloamwood_planks"
   },
   "pattern": [
     "###"

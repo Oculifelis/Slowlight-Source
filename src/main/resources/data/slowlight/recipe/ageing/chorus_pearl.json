@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:popped_chorus_fruit"
-  },
+  "ingredient": "minecraft:popped_chorus_fruit",
   "result": {
     "id": "slowlight:chorus_pearl",
     "count": 1

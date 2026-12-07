@@ -7,15 +7,9 @@
     "cIc"
   ],
   "key": {
-    "c": {
-      "item": "minecraft:copper_ingot"
-    },
-    "K": {
-      "item": "slowlight:key"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
-    }
+    "c": "minecraft:copper_ingot",
+    "K": "slowlight:key",
+    "I": "minecraft:iron_ingot"
   },
   "result": {
     "id": "slowlight:lock",

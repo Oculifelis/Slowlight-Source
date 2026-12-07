@@ -13,6 +13,7 @@ import dev.slowlight.item.WanderingAppleItem;
 import dev.slowlight.recipe.TransitRecipe;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -61,50 +62,50 @@ public final class SlowlightWays {
 
     public static final DeferredHolder<RecipeType<?>, RecipeType<TransitRecipe>> TRANSIT_TYPE =
             SlowlightRecipes.RECIPE_TYPES.register("transit", id -> RecipeType.simple(id));
-    public static final DeferredHolder<RecipeSerializer<?>, TransitRecipe.Serializer> TRANSIT_SERIALIZER =
-            SlowlightRecipes.RECIPE_SERIALIZERS.register("transit", () -> TransitRecipe.Serializer.INSTANCE);
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<TransitRecipe>> TRANSIT_SERIALIZER =
+            SlowlightRecipes.RECIPE_SERIALIZERS.register("transit", () -> TransitRecipe.SERIALIZER);
 
     /** Every block item here, in creative-tab order. */
     private static final List<DeferredItem<? extends Item>> TAB = new ArrayList<>();
 
-    public static final DeferredItem<Item> CHORUS_PEARL = item(SlowlightItems.ITEMS.register("chorus_pearl",
-            () -> new ChorusPearlItem(new Item.Properties().stacksTo(16))));
+    public static final DeferredItem<Item> CHORUS_PEARL = item(SlowlightItems.ITEMS.registerItem("chorus_pearl",
+            ChorusPearlItem::new, p -> p.stacksTo(16)));
     public static final DeferredItem<Item> TWIN_PEARL = item(SlowlightItems.ITEMS.registerSimpleItem("twin_pearl",
-            new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
-    public static final DeferredItem<Item> HALF_PEARL = item(SlowlightItems.ITEMS.register("half_pearl",
-            () -> new HalfPearlItem(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON))));
+            p -> p.stacksTo(1).rarity(Rarity.UNCOMMON)));
+    public static final DeferredItem<Item> HALF_PEARL = item(SlowlightItems.ITEMS.registerItem("half_pearl",
+            HalfPearlItem::new, p -> p.stacksTo(1).rarity(Rarity.UNCOMMON)));
 
-    public static final DeferredBlock<Block> WAYSTONE = block("waystone", () -> new WaystoneBlock(
+    public static final DeferredBlock<Block> WAYSTONE = block("waystone", WaystoneBlock::new, () ->
             BlockBehaviour.Properties.ofFullCopy(Blocks.END_STONE_BRICKS).mapColor(MapColor.COLOR_PURPLE).noOcclusion()
-                    .lightLevel(s -> s.getValue(WaystoneBlock.LINKED) ? 5 : 0)));
-    public static final DeferredBlock<Block> DISPLAY_PEDESTAL = block("display_pedestal", () -> new DisplayPedestalBlock(
-            BlockBehaviour.Properties.ofFullCopy(Blocks.POLISHED_DEEPSLATE).noOcclusion()));
+                    .lightLevel(s -> s.getValue(WaystoneBlock.LINKED) ? 5 : 0));
+    public static final DeferredBlock<Block> DISPLAY_PEDESTAL = block("display_pedestal", DisplayPedestalBlock::new, () ->
+            BlockBehaviour.Properties.ofFullCopy(Blocks.POLISHED_DEEPSLATE).noOcclusion());
 
-    public static final DeferredItem<Item> UNFALLING_FEATHER = item(SlowlightItems.ITEMS.register("unfalling_feather",
-            () -> new UnfallingFeatherItem(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON))));
-    public static final DeferredItem<Item> WANDERING_APPLE = item(SlowlightItems.ITEMS.register("wandering_apple",
-            () -> new WanderingAppleItem(new Item.Properties().food(new FoodProperties.Builder()
-                    .nutrition(4).saturationModifier(0.3F).alwaysEdible().build()))));
+    public static final DeferredItem<Item> UNFALLING_FEATHER = item(SlowlightItems.ITEMS.registerItem("unfalling_feather",
+            UnfallingFeatherItem::new, p -> p.stacksTo(1).rarity(Rarity.UNCOMMON)));
+    public static final DeferredItem<Item> WANDERING_APPLE = item(SlowlightItems.ITEMS.registerItem("wandering_apple",
+            WanderingAppleItem::new, p -> p.food(new FoodProperties.Builder()
+                    .nutrition(4).saturationModifier(0.3F).alwaysEdible().build())));
 
-    public static final DeferredBlock<Block> STARWICK_CANDLE = block("starwick_candle", () -> new StarwickCandleBlock(
+    public static final DeferredBlock<Block> STARWICK_CANDLE = block("starwick_candle", StarwickCandleBlock::new, () ->
             BlockBehaviour.Properties.ofFullCopy(Blocks.CANDLE).mapColor(MapColor.COLOR_PURPLE)
-                    .lightLevel(StarwickCandleBlock.LIGHT_EMISSION)));
-    public static final DeferredBlock<Block> STARGLASS = block("starglass", () -> new TransparentBlock(
-            BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS).mapColor(MapColor.COLOR_BLACK).lightLevel(s -> 3)));
+                    .lightLevel(StarwickCandleBlock.LIGHT_EMISSION));
+    public static final DeferredBlock<Block> STARGLASS = block("starglass", TransparentBlock::new, () ->
+            BlockBehaviour.Properties.ofFullCopy(Blocks.GLASS).mapColor(MapColor.COLOR_BLACK).lightLevel(s -> 3));
 
-    public static final DeferredBlock<Block> HOLLOWSTONE = block("hollowstone", () -> new Block(hollowstone()));
+    public static final DeferredBlock<Block> HOLLOWSTONE = block("hollowstone", Block::new, SlowlightWays::hollowstone);
     public static final DeferredBlock<Block> HOLLOWSTONE_STAIRS = block("hollowstone_stairs",
-            () -> new StairBlock(HOLLOWSTONE.get().defaultBlockState(), hollowstone()));
-    public static final DeferredBlock<Block> HOLLOWSTONE_SLAB = block("hollowstone_slab", () -> new SlabBlock(hollowstone()));
+            p -> new StairBlock(HOLLOWSTONE.get().defaultBlockState(), p), SlowlightWays::hollowstone);
+    public static final DeferredBlock<Block> HOLLOWSTONE_SLAB = block("hollowstone_slab", SlabBlock::new, SlowlightWays::hollowstone);
     public static final DeferredBlock<Block> HOLLOWSTONE_WALL = block("hollowstone_wall",
-            () -> new WallBlock(hollowstone().forceSolidOn()));
+            WallBlock::new, () -> hollowstone().forceSolidOn());
 
-    public static final DeferredBlock<Block> PEARL_BLOCK = block("pearl_block", () -> new Block(
-            BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_BLOCK).mapColor(MapColor.COLOR_PURPLE).lightLevel(s -> 5)));
-    public static final DeferredBlock<Block> PEARL_LANTERN = block("pearl_lantern", () -> new PearlLanternBlock(
-            BlockBehaviour.Properties.ofFullCopy(Blocks.LANTERN).mapColor(MapColor.COLOR_PURPLE).lightLevel(s -> 13)));
-    public static final DeferredBlock<Block> PEARL_CHAIN = block("pearl_chain", () -> new ChainBlock(
-            BlockBehaviour.Properties.ofFullCopy(Blocks.CHAIN).mapColor(MapColor.COLOR_PURPLE)));
+    public static final DeferredBlock<Block> PEARL_BLOCK = block("pearl_block", Block::new, () ->
+            BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_BLOCK).mapColor(MapColor.COLOR_PURPLE).lightLevel(s -> 5));
+    public static final DeferredBlock<Block> PEARL_LANTERN = block("pearl_lantern", PearlLanternBlock::new, () ->
+            BlockBehaviour.Properties.ofFullCopy(Blocks.LANTERN).mapColor(MapColor.COLOR_PURPLE).lightLevel(s -> 13));
+    public static final DeferredBlock<Block> PEARL_CHAIN = block("pearl_chain", ChainBlock::new, () ->
+            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_CHAIN).mapColor(MapColor.COLOR_PURPLE));
 
     /** Nether glass: four colours, each in three styles a stonecutter switches between. */
     public static final List<String> NETHER_GLASS_COLOURS = List.of("crimson", "warped", "soul", "magma");
@@ -113,26 +114,25 @@ public final class SlowlightWays {
     static {
         for (String colour : NETHER_GLASS_COLOURS) {
             for (String style : NETHER_GLASS_STYLES) {
-                NETHER_GLASS.add(block(colour + "_" + style + "_glass", () -> new TransparentBlock(
-                        BlockBehaviour.Properties.ofFullCopy(Blocks.RED_STAINED_GLASS).mapColor(MapColor.NETHER))));
+                NETHER_GLASS.add(block(colour + "_" + style + "_glass", TransparentBlock::new, () ->
+                        BlockBehaviour.Properties.ofFullCopy(Blocks.RED_STAINED_GLASS).mapColor(MapColor.NETHER)));
             }
         }
     }
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<WaystoneBlockEntity>> WAYSTONE_BE =
-            SlowlightBlockEntities.BLOCK_ENTITIES.register("waystone", () -> BlockEntityType.Builder
-                    .of(WaystoneBlockEntity::new, WAYSTONE.get()).build(null));
+            SlowlightBlockEntities.BLOCK_ENTITIES.register("waystone", () -> new BlockEntityType<>(WaystoneBlockEntity::new, WAYSTONE.get()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DisplayPedestalBlockEntity>> DISPLAY_PEDESTAL_BE =
-            SlowlightBlockEntities.BLOCK_ENTITIES.register("display_pedestal", () -> BlockEntityType.Builder
-                    .of(DisplayPedestalBlockEntity::new, DISPLAY_PEDESTAL.get()).build(null));
+            SlowlightBlockEntities.BLOCK_ENTITIES.register("display_pedestal", () -> new BlockEntityType<>(DisplayPedestalBlockEntity::new, DISPLAY_PEDESTAL.get()));
 
     private static BlockBehaviour.Properties hollowstone() {
         return BlockBehaviour.Properties.ofFullCopy(Blocks.STONE_BRICKS).mapColor(MapColor.COLOR_BLACK);
     }
 
-    private static DeferredBlock<Block> block(String name, Supplier<Block> block) {
-        DeferredBlock<Block> b = SlowlightBlocks.BLOCKS.register(name, block);
-        TAB.add(SlowlightItems.ITEMS.registerSimpleBlockItem(b));
+    private static DeferredBlock<Block> block(String name, Function<BlockBehaviour.Properties, ? extends Block> block,
+                                              Supplier<BlockBehaviour.Properties> props) {
+        DeferredBlock<Block> b = SlowlightBlocks.BLOCKS.registerBlock(name, block, props);
+        TAB.add(java.util.Set.of("waystone", "display_pedestal", "pearl_lantern").contains(name) ? SlowlightItems.tipped(b) : SlowlightItems.ITEMS.registerSimpleBlockItem(b));
         return b;
     }
 

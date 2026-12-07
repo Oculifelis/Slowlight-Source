@@ -4,16 +4,10 @@
   "group": "wooden_sign",
   "key": {
     "#": [
-      {
-        "item": "slowlight:silvered_gloamwood_planks"
-      },
-      {
-        "item": "slowlight:waxed_silvered_gloamwood_planks"
-      }
+      "slowlight:silvered_gloamwood_planks",
+      "slowlight:waxed_silvered_gloamwood_planks"
     ],
-    "X": {
-      "item": "minecraft:stick"
-    }
+    "X": "minecraft:stick"
   },
   "pattern": [
     "###",

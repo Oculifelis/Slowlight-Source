@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:vertical_gloamwood_lighted_bookshelf"
-  },
+  "ingredient": "slowlight:vertical_gloamwood_lighted_bookshelf",
   "result": {
     "id": "slowlight:gloamwood_bookshelf",
     "count": 1

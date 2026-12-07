@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:gloamwood_planks_wavy"
-  },
+  "ingredient": "slowlight:gloamwood_planks_wavy",
   "result": {
     "id": "slowlight:gloamwood_planks",
     "count": 1

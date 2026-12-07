@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:pufferfish"
-  },
+  "ingredient": "minecraft:pufferfish",
   "result": {
     "id": "twilightforest:fugu_jerky",
     "count": 1

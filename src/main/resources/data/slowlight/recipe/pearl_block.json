@@ -7,9 +7,7 @@
     "PPP"
   ],
   "key": {
-    "P": {
-      "item": "slowlight:chorus_pearl"
-    }
+    "P": "slowlight:chorus_pearl"
   },
   "result": {
     "id": "slowlight:pearl_block",

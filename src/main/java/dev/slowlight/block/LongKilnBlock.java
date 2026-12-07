@@ -24,7 +24,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -42,7 +42,7 @@ import java.util.Map;
  */
 public class LongKilnBlock extends PatientKilnBlock {
     public static final MapCodec<LongKilnBlock> CODEC = simpleCodec(LongKilnBlock::new);
-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
 
     /** Floor of the door arch, in pixels. The renderer stands the finished work here. */
     public static final double DOOR_FLOOR = 2.0D;
@@ -53,7 +53,7 @@ public class LongKilnBlock extends PatientKilnBlock {
     static {
         for (Direction d : Direction.Plane.HORIZONTAL) {
             VoxelShape body = Shapes.or(box(d, 0, 0, 0, 16, 10, 16), box(d, 2, 10, 0, 14, 13, 16),
-                    box(d, 4, 13, 0, 12, 14, 16), box(d, 6, 10, 6, 10, 16, 10));
+                    box(d, 4, 13, 0, 12, 14, 16), box(d, 6, 10, 11, 10, 16, 15));
             SEALED.put(d, body);
             OPEN.put(d, Shapes.join(body, box(d, 5, 2, 0, 11, 9, 5), BooleanOp.ONLY_FIRST));
         }
@@ -113,7 +113,7 @@ public class LongKilnBlock extends PatientKilnBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return null;
         }
         return createTickerHelper(type, SlowlightBlockEntities.LONG_KILN.get(), PatientKilnBlockEntity::serverTick);
@@ -133,8 +133,4 @@ public class LongKilnBlock extends PatientKilnBlock {
                 0.0D, 0.02D, 0.0D);
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("block.slowlight.long_kiln.tip").withStyle(ChatFormatting.GRAY));
-    }
 }

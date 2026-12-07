@@ -7,12 +7,8 @@
     "N"
   ],
   "key": {
-    "N": {
-      "item": "minecraft:iron_nugget"
-    },
-    "P": {
-      "item": "slowlight:chorus_pearl"
-    }
+    "N": "minecraft:iron_nugget",
+    "P": "slowlight:chorus_pearl"
   },
   "result": {
     "id": "slowlight:pearl_chain",

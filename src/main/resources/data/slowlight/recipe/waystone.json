@@ -7,15 +7,9 @@
     "OBO"
   ],
   "key": {
-    "C": {
-      "item": "minecraft:popped_chorus_fruit"
-    },
-    "B": {
-      "item": "minecraft:end_stone_bricks"
-    },
-    "O": {
-      "item": "minecraft:obsidian"
-    }
+    "C": "minecraft:popped_chorus_fruit",
+    "B": "minecraft:end_stone_bricks",
+    "O": "minecraft:obsidian"
   },
   "result": {
     "id": "slowlight:waystone",

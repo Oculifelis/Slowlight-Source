@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:copper_block"
-  },
+  "ingredient": "minecraft:copper_block",
   "result": {
     "id": "minecraft:exposed_copper",
     "count": 1

@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:cooked_turtle_meat"
-  },
+  "ingredient": "aerialhell:cooked_turtle_meat",
   "result": {
     "id": "slowlight:cured_turtle_meat",
     "count": 1

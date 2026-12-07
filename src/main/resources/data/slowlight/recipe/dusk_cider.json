@@ -2,12 +2,8 @@
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
   "ingredients": [
-    {
-      "item": "slowlight:cider"
-    },
-    {
-      "item": "slowlight:dried_duskbloom_petals"
-    }
+    "slowlight:cider",
+    "slowlight:dried_duskbloom_petals"
   ],
   "result": {
     "id": "slowlight:dusk_cider",

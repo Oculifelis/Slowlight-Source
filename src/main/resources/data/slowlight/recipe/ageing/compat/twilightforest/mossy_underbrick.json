@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:underbrick"
-  },
+  "ingredient": "twilightforest:underbrick",
   "result": {
     "id": "twilightforest:mossy_underbrick",
     "count": 1

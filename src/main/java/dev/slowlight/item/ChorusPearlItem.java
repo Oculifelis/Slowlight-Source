@@ -2,6 +2,7 @@ package dev.slowlight.item;
 
 import dev.slowlight.SlowlightWays;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -13,6 +14,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 
 /**
  * A popped chorus fruit, aged in a kiln in the End. A Waystone burns one per trip. Two left lying together on the
@@ -37,7 +39,7 @@ public class ChorusPearlItem extends Item {
             data.remove(FUSE);
             return false;
         }
-        int t = data.getInt(FUSE) + 1;
+        int t = data.getIntOr(FUSE, 0) + 1;
         if (t % 20 == 0) {
             level.sendParticles(t > FUSE_TICKS * 3 / 4 ? ParticleTypes.END_ROD : ParticleTypes.PORTAL,
                     entity.getX(), entity.getY() + 0.25D, entity.getZ(), 3, 0.1D, 0.1D, 0.1D, 0.02D);
@@ -64,7 +66,8 @@ public class ChorusPearlItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("item.slowlight.chorus_pearl.tip").withStyle(ChatFormatting.GRAY));
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip,
+            TooltipFlag flag) {
+        tooltip.accept(Component.translatable("item.slowlight.chorus_pearl.tip").withStyle(ChatFormatting.GRAY));
     }
 }

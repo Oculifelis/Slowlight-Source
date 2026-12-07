@@ -24,7 +24,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import static dev.slowlight.autotest.ServerChecks.check;
 import static dev.slowlight.autotest.ServerChecks.info;
 
@@ -49,8 +50,8 @@ public final class AutomationChecks {
     private AutomationChecks() {
     }
 
-    private static IItemHandler cap(ServerLevel level, BlockPos pos, Direction side) {
-        return level.getCapability(Capabilities.ItemHandler.BLOCK, pos, side);
+    private static ResourceHandler<ItemResource> cap(ServerLevel level, BlockPos pos, Direction side) {
+        return level.getCapability(Capabilities.Item.BLOCK, pos, side);
     }
 
     static void start(ServerLevel level, ServerPlayer player) {
@@ -69,15 +70,15 @@ public final class AutomationChecks {
         WaystoneBlockEntity a = (WaystoneBlockEntity) level.getBlockEntity(SEND);
         WaystoneBlockEntity b = (WaystoneBlockEntity) level.getBlockEntity(TWIN);
 
-        IItemHandler top = cap(level, SEND, Direction.UP);
-        IItemHandler side = cap(level, SEND, Direction.NORTH);
-        IItemHandler under = cap(level, SEND, Direction.DOWN);
+        ResourceHandler<ItemResource> top = cap(level, SEND, Direction.UP);
+        ResourceHandler<ItemResource> side = cap(level, SEND, Direction.NORTH);
+        ResourceHandler<ItemResource> under = cap(level, SEND, Direction.DOWN);
         if (top == null || side == null || under == null) {
             check("auto.waystone_has_handler", false, "no item handler on the waystone");
             return;
         }
         ItemStack cargo = new ItemStack(Items.COBBLESTONE, 64);
-        check("auto.waystone_unlinked_refuses", side.insertItem(1, cargo, true).getCount() == 64,
+        check("auto.waystone_unlinked_refuses", Caps.insert(side, 1, cargo, true).getCount() == 64,
                 "an unlinked stone takes no cargo, so a hopper never fills it");
 
         pair = UUID.randomUUID();
@@ -87,12 +88,12 @@ public final class AutomationChecks {
         net.join(pair, a.here());
         net.join(pair, b.here());
 
-        ItemStack left = top.insertItem(0, new ItemStack(SlowlightWays.CHORUS_PEARL.get(), 20), false);
+        ItemStack left = Caps.insert(top, 0, new ItemStack(SlowlightWays.CHORUS_PEARL.get(), 20), false);
         check("auto.waystone_pearl_store", a.pearls() == WaystoneBlockEntity.PEARL_STORE && left.getCount() == 4,
                 "20 Chorus Pearls in: stored " + a.pearls() + ", " + left.getCount() + " left over");
-        check("auto.waystone_bottom_no_insert", under.insertItem(1, new ItemStack(Items.COBBLESTONE), true).getCount() == 1,
+        check("auto.waystone_bottom_no_insert", Caps.insert(under, 1, new ItemStack(Items.COBBLESTONE), true).getCount() == 1,
                 "nothing goes in from below");
-        ItemStack rest = side.insertItem(1, cargo.copy(), false);
+        ItemStack rest = Caps.insert(side, 1, cargo.copy(), false);
         check("auto.waystone_outbox", rest.isEmpty() && a.outbox().getCount() == 64,
                 "a full stack in from the side waits in the outbox: " + a.outbox());
         // The send itself happens on the stone's tick; tick() checks it.
@@ -101,37 +102,37 @@ public final class AutomationChecks {
     private static void pedestal(ServerLevel level) {
         level.setBlock(STAND, SlowlightWays.DISPLAY_PEDESTAL.get().defaultBlockState(), 3);
         DisplayPedestalBlockEntity stand = (DisplayPedestalBlockEntity) level.getBlockEntity(STAND);
-        IItemHandler top = cap(level, STAND, Direction.UP);
-        IItemHandler side = cap(level, STAND, Direction.EAST);
-        IItemHandler under = cap(level, STAND, Direction.DOWN);
+        ResourceHandler<ItemResource> top = cap(level, STAND, Direction.UP);
+        ResourceHandler<ItemResource> side = cap(level, STAND, Direction.EAST);
+        ResourceHandler<ItemResource> under = cap(level, STAND, Direction.DOWN);
         if (top == null || side == null || under == null) {
             check("auto.pedestal_has_handler", false, "no item handler on the pedestal");
             return;
         }
-        ItemStack left = top.insertItem(0, new ItemStack(Items.DIAMOND, 3), false);
+        ItemStack left = Caps.insert(top, 0, new ItemStack(Items.DIAMOND, 3), false);
         check("auto.pedestal_in_from_top", left.getCount() == 2 && stand.item().is(Items.DIAMOND) && stand.item().getCount() == 1,
                 "3 diamonds offered: on show " + stand.item() + ", " + left.getCount() + " back");
-        check("auto.pedestal_one_only", side.insertItem(0, new ItemStack(Items.EMERALD), true).getCount() == 1,
+        check("auto.pedestal_one_only", Caps.insert(side, 0, new ItemStack(Items.EMERALD), true).getCount() == 1,
                 "a second item is refused while one is on show");
-        check("auto.pedestal_side_no_take", side.extractItem(0, 1, true).isEmpty(), "the side gives nothing back");
-        ItemStack out = under.extractItem(0, 1, false);
+        check("auto.pedestal_side_no_take", Caps.extract(side, 0, 1, true).isEmpty(), "the side gives nothing back");
+        ItemStack out = Caps.extract(under, 0, 1, false);
         check("auto.pedestal_out_bottom", out.is(Items.DIAMOND) && stand.item().isEmpty(),
                 "the bottom takes it off: " + out);
     }
 
     private static void press(ServerLevel level) {
         level.setBlock(PRESS, SlowlightCrafts.FLOWER_PRESS.get().defaultBlockState(), 3);
-        IItemHandler top = cap(level, PRESS, Direction.UP);
-        IItemHandler under = cap(level, PRESS, Direction.DOWN);
+        ResourceHandler<ItemResource> top = cap(level, PRESS, Direction.UP);
+        ResourceHandler<ItemResource> under = cap(level, PRESS, Direction.DOWN);
         if (top == null || under == null) {
             check("auto.press_has_handler", false, "no item handler on the flower press");
             return;
         }
-        check("auto.press_only_flowers", top.insertItem(0, new ItemStack(Items.DIRT), true).getCount() == 1,
+        check("auto.press_only_flowers", Caps.insert(top, 0, new ItemStack(Items.DIRT), true).getCount() == 1,
                 "dirt is refused from above");
-        ItemStack left = top.insertItem(0, new ItemStack(Items.POPPY, 2), false);
+        ItemStack left = Caps.insert(top, 0, new ItemStack(Items.POPPY, 2), false);
         check("auto.press_in_from_top", left.getCount() == 1, "a poppy goes in from above, " + left.getCount() + " left");
-        check("auto.press_holds_till_done", under.extractItem(0, 1, true).isEmpty(),
+        check("auto.press_holds_till_done", Caps.extract(under, 0, 1, true).isEmpty(),
                 "nothing comes out of the bottom before it is pressed");
     }
 

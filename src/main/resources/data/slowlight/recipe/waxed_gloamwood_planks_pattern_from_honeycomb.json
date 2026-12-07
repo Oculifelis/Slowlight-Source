@@ -3,12 +3,8 @@
   "category": "building",
   "group": "slowlight_waxed_gloamwood",
   "ingredients": [
-    {
-      "item": "slowlight:gloamwood_planks_pattern"
-    },
-    {
-      "item": "minecraft:honeycomb"
-    }
+    "slowlight:gloamwood_planks_pattern",
+    "minecraft:honeycomb"
   ],
   "result": {
     "id": "slowlight:waxed_gloamwood_planks_pattern",

@@ -7,12 +7,8 @@
     "SSS"
   ],
   "key": {
-    "S": {
-      "item": "slowlight:gloamwood_slab"
-    },
-    "B": {
-      "item": "minecraft:book"
-    }
+    "S": "slowlight:gloamwood_slab",
+    "B": "minecraft:book"
   },
   "result": {
     "id": "slowlight:gloamwood_bookshelf",

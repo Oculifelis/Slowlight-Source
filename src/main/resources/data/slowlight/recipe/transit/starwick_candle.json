@@ -1,8 +1,6 @@
 {
   "type": "slowlight:transit",
-  "ingredient": {
-    "item": "minecraft:candle"
-  },
+  "ingredient": "minecraft:candle",
   "result": {
     "id": "slowlight:starwick_candle",
     "count": 1

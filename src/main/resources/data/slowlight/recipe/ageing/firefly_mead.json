@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "slowlight:mead"
-  },
+  "ingredient": "slowlight:mead",
   "result": {
     "id": "slowlight:firefly_mead",
     "count": 1

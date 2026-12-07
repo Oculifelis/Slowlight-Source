@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:cooked_meef"
-  },
+  "ingredient": "twilightforest:cooked_meef",
   "result": {
     "id": "twilightforest:meef_jerky",
     "count": 1

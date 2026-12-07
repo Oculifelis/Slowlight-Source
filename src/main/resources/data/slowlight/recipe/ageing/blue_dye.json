@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:cornflower"
-  },
+  "ingredient": "minecraft:cornflower",
   "result": {
     "id": "minecraft:blue_dye",
     "count": 2

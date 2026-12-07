@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:raspberry"
-  },
+  "ingredient": "twilightforest:raspberry",
   "result": {
     "id": "slowlight:raspberry_preserve",
     "count": 1

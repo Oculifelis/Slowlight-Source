@@ -3,12 +3,8 @@
   "category": "building",
   "group": "slowlight_waxed_gloamwood",
   "ingredients": [
-    {
-      "item": "slowlight:faded_gloamwood_pressure_plate"
-    },
-    {
-      "item": "minecraft:honeycomb"
-    }
+    "slowlight:faded_gloamwood_pressure_plate",
+    "minecraft:honeycomb"
   ],
   "result": {
     "id": "slowlight:waxed_faded_gloamwood_pressure_plate",

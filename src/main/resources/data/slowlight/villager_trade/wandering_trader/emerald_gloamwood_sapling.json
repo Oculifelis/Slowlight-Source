@@ -1,0 +1,12 @@
+{
+  "wants": {
+    "id": "minecraft:emerald",
+    "count": 5
+  },
+  "gives": {
+    "id": "slowlight:gloamwood_sapling"
+  },
+  "max_uses": 8,
+  "xp": 1,
+  "reputation_discount": 0.05
+}

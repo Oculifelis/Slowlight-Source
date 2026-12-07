@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:vibrant_aerial_berry"
-  },
+  "ingredient": "aerialhell:vibrant_aerial_berry",
   "result": {
     "id": "slowlight:vibrant_aerial_berry_preserve",
     "count": 1

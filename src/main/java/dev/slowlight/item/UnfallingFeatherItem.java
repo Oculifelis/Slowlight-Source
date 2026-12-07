@@ -2,6 +2,7 @@ package dev.slowlight.item;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -13,6 +14,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
@@ -32,7 +34,7 @@ public class UnfallingFeatherItem extends Item {
     /** Hooked to the game bus from {@link dev.slowlight.SlowlightWays}. */
     public static void tick(PlayerTickEvent.Post event) {
         Player player = event.getEntity();
-        if (player.level().isClientSide || player.onGround() || player.isCrouching() || player.isFallFlying()
+        if (player.level().isClientSide() || player.onGround() || player.isCrouching() || player.isFallFlying()
                 || player.getAbilities().flying || player.getDeltaMovement().y > -0.2D) {
             return;
         }
@@ -84,8 +86,9 @@ public class UnfallingFeatherItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable(ModList.get().isLoaded("curios")
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip,
+            TooltipFlag flag) {
+        tooltip.accept(Component.translatable(ModList.get().isLoaded("curios")
                 ? "item.slowlight.unfalling_feather.tip_curios" : "item.slowlight.unfalling_feather.tip")
                 .withStyle(ChatFormatting.GRAY));
     }

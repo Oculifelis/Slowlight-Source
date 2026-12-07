@@ -13,9 +13,9 @@ final class HeatChecks {
     private HeatChecks() {}
 
     static void run(ServerLevel level) {
-        var biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
-        boolean desert = biomes.getHolderOrThrow(Biomes.DESERT).is(EmberKilnBlockEntity.HEAT);
-        boolean plains = biomes.getHolderOrThrow(Biomes.PLAINS).is(EmberKilnBlockEntity.HEAT);
+        var biomes = level.registryAccess().lookupOrThrow(Registries.BIOME);
+        boolean desert = biomes.getOrThrow(Biomes.DESERT).is(EmberKilnBlockEntity.HEAT);
+        boolean plains = biomes.getOrThrow(Biomes.PLAINS).is(EmberKilnBlockEntity.HEAT);
         check("ember_kiln.heat_tag_override", desert && !plains, "desert in tag=" + desert + ", plains in tag=" + plains);
         BlockPos at = BlockPos.ZERO;
         boolean inTag = level.getBiome(at).is(EmberKilnBlockEntity.HEAT);

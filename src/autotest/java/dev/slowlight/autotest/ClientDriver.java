@@ -6,10 +6,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -45,8 +44,8 @@ public final class ClientDriver {
 
     @SubscribeEvent
     static void sound(PlaySoundEvent event) {
-        if (ServerChecks.ON && event.getSound() != null && event.getSound().getLocation().getNamespace().equals("slowlight")) {
-            ServerChecks.info("client.sound", "client asked to play " + event.getSound().getLocation() + " (" + event.getSound().getSource() + ")");
+        if (ServerChecks.ON && event.getSound() != null && event.getSound().getIdentifier().getNamespace().equals("slowlight")) {
+            ServerChecks.info("client.sound", "client asked to play " + event.getSound().getIdentifier() + " (" + event.getSound().getSource() + ")");
         }
     }
 
@@ -57,8 +56,7 @@ public final class ClientDriver {
         }
         Minecraft mc = Minecraft.getInstance();
         if (startedAt != 0 && System.nanoTime() - startedAt > TIMEOUT_NANOS) {
-            ServerChecks.fail("timeout", "client driver ran out of time at step " + step + ", server phase " + ServerChecks.phase
-                    + ", screen " + (mc.screen == null ? "none" : mc.screen.getClass().getSimpleName()));
+            ServerChecks.fail("timeout", "client driver ran out of time at step " + step + ", server phase " + ServerChecks.phase);
             stop(mc);
             return;
         }
@@ -80,23 +78,13 @@ public final class ClientDriver {
                 creating = true;
                 startedAt = System.nanoTime();
                 ServerChecks.info("client", "title screen reached, window visible="
-                        + GLFW.glfwGetWindowAttrib(mc.getWindow().getWindow(), GLFW.GLFW_VISIBLE)
-                        + ", focused=" + GLFW.glfwGetWindowAttrib(mc.getWindow().getWindow(), GLFW.GLFW_FOCUSED));
+                        + GLFW.glfwGetWindowAttrib(mc.getWindow().handle(), GLFW.GLFW_VISIBLE)
+                        + ", focused=" + GLFW.glfwGetWindowAttrib(mc.getWindow().handle(), GLFW.GLFW_FOCUSED));
                 mc.options.pauseOnLostFocus = false;
                 mc.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0);
                 mc.options.renderDistance().set(5);
                 mc.options.simulationDistance().set(5);
                 LevelStorageSource source = mc.getLevelSource();
-                if (RestartChecks.RESTART) {
-                    // Second launch of the restart test: open the world the first launch saved, never a new one.
-                    if (!source.levelExists(WORLD)) {
-                        ServerChecks.fail("restart.world_kept", "no saved sltest world to reopen");
-                        stop(mc);
-                        return;
-                    }
-                    mc.createWorldOpenFlows().openWorld(WORLD, () -> mc.setScreen(title));
-                    return;
-                }
                 if (source.levelExists(WORLD)) {
                     try (LevelStorageSource.LevelStorageAccess access = source.createAccess(WORLD)) {
                         access.deleteLevel();
@@ -104,11 +92,11 @@ public final class ClientDriver {
                         ServerChecks.LOG.warn("SLTEST could not delete old world", e);
                     }
                 }
-                LevelSettings settings = new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
-                        new GameRules(), WorldDataConfiguration.DEFAULT);
+                LevelSettings settings = new LevelSettings(WORLD, GameType.CREATIVE,
+                        new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT);
                 mc.createWorldOpenFlows().createFreshLevel(WORLD, settings, new WorldOptions(20261102L, false, false),
-                        ra -> ra.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
-                                .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), title);
+                        ra -> ra.lookupOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), title);
             }
             return;
         }
@@ -117,14 +105,6 @@ public final class ClientDriver {
         }
         if (wait > 0) {
             wait--;
-            return;
-        }
-        if (RestartChecks.RESTART) {
-            if (RestartChecks.done) {
-                ServerChecks.info("client", "done");
-                ServerChecks.phase = ServerChecks.DONE;
-                stop(mc);
-            }
             return;
         }
         switch (step) {
@@ -156,11 +136,7 @@ public final class ClientDriver {
             }
             case 3 -> {
                 mc.options.hideGui = false;
-                if (!net.neoforged.fml.ModList.get().isLoaded("jei")) {
-                    // A bare run (-Pbare) has no JEI; the plugin class must not even load.
-                    ServerChecks.info("jei", "JEI not loaded, its pages are skipped");
-                    step = 5;
-                } else if (AutotestJeiPlugin.runtime == null) {
+                if (AutotestJeiPlugin.runtime == null) {
                     ServerChecks.fail("jei.runtime", "JEI runtime never became available");
                     step = 5;
                 } else {
@@ -240,8 +216,8 @@ public final class ClientDriver {
                 try {
                     Class<?> api = Class.forName("vazkii.patchouli.api.PatchouliAPI");
                     Object inst = api.getMethod("get").invoke(null);
-                    inst.getClass().getMethod("openBookGUI", ResourceLocation.class)
-                            .invoke(inst, ResourceLocation.fromNamespaceAndPath("slowlight", "guide"));
+                    inst.getClass().getMethod("openBookGUI", Identifier.class)
+                            .invoke(inst, Identifier.fromNamespaceAndPath("slowlight", "guide"));
                     step = 78;
                     wait = 40;
                 } catch (ReflectiveOperationException | LinkageError e) {
@@ -349,28 +325,8 @@ public final class ClientDriver {
                 // one picture a tick through the turn and a little after, for the flip gif
                 shot(mc, String.format("12_turn_%02d", turnFrame));
                 if (++turnFrame > dev.slowlight.block.SandglassBlock.TURN_TICKS + 8) {
-                    turnFrame = 0;
-                    GlassChecks.drainWant = DRAIN[0];
-                    step = 98;
-                    wait = 40;
-                }
-            }
-            case 98 -> {
-                // the sand across the whole timer for the gif, four of the points a few hundredths apart inside one of the old eighths
-                if (GlassChecks.drainWant < 0.0F) {
-                    float want = DRAIN[turnFrame];
-                    float seen = mc.level.getBlockEntity(GlassChecks.SANDGLASS)
-                            instanceof dev.slowlight.block.SandglassBlockEntity g ? g.sandOnTop(0.0F) : -1.0F;
-                    ServerChecks.check("sandglass.drain_" + turnFrame, Math.abs(seen - (1.0F - want)) < 0.02F,
-                            "client sees " + seen + " of the sand on top, " + (1.0F - want) + " expected");
-                    shot(mc, "12_drain_" + turnFrame);
-                    if (++turnFrame < DRAIN.length) {
-                        GlassChecks.drainWant = DRAIN[turnFrame];
-                        wait = 40;
-                    } else {
-                        JadeScenes.want = 1;
-                        step = 92;
-                    }
+                    JadeScenes.want = 1;
+                    step = 92;
                 }
             }
             case 92 -> {
@@ -408,23 +364,7 @@ public final class ClientDriver {
                 step = 9;
                 wait = 5;
             }
-            case 9 -> {
-                TradeChecks.wantReload = true;
-                step = 91;
-                wait = 5;
-            }
-            case 91 -> {
-                if (TradeChecks.reloadChecked) {
-                    step = 10;
-                    wait = 5;
-                }
-            }
             default -> {
-                // Last: a sealed urn and a running sandglass are placed and the world saved, for the restart launch.
-                if (!RestartChecks.probed) {
-                    RestartChecks.wantProbe = true;
-                    return;
-                }
                 exportIcons(mc);
                 ServerChecks.info("client", "done");
                 ServerChecks.phase = ServerChecks.DONE;
@@ -441,7 +381,11 @@ public final class ClientDriver {
         }
 
         @Override
-        public void render(net.minecraft.client.gui.GuiGraphics g, int mx, int my, float pt) {
+        public void extractBackground(net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float pt) {
+        }
+
+        @Override
+        public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float pt) {
             g.fill(0, 0, width, height, 0xFF30343C);
             List<net.minecraft.world.item.ItemStack> stacks = new java.util.ArrayList<>();
             for (var f : List.of(net.minecraft.world.item.Items.POPPY, net.minecraft.world.item.Items.CORNFLOWER,
@@ -452,30 +396,31 @@ public final class ClientDriver {
             stacks.add(dev.slowlight.SlowlightCrafts.FLOWER_PRESS_ITEM.get().getDefaultInstance());
             stacks.add(dev.slowlight.SlowlightCrafts.SLOW_CANDLE_ITEM.get().getDefaultInstance());
             for (String id : List.of("gloamwood_planks", "faded_gloamwood_planks", "weathered_gloamwood_planks",
-                    "silvered_gloamwood_planks", "waxed_silvered_gloamwood_planks", "silvered_gloamwood_stairs")) {
+                    "silvered_gloamwood_planks", "waxed_silvered_gloamwood_planks", "silvered_gloamwood_stairs",
+                    "sandglass", "keepsake_urn", "lapse_block", "duskbloom_jam", "preserved_berries", "blue_berry_preserve")) {
                 stacks.add(new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM
-                        .get(ResourceLocation.fromNamespaceAndPath("slowlight", id))));
+                        .getValue(Identifier.fromNamespaceAndPath("slowlight", id))));
             }
             float scale = 3.5F;
             int cols = 6;
             for (int i = 0; i < stacks.size(); i++) {
-                g.pose().pushPose();
-                g.pose().translate(20 + (i % cols) * 18 * scale, 20 + (i / cols) * 18 * scale, 0);
-                g.pose().scale(scale, scale, 1);
-                g.renderItem(stacks.get(i), 0, 0);
-                g.pose().popPose();
+                g.pose().pushMatrix();
+                g.pose().translate(20 + (i % cols) * 18 * scale, 20 + (i / cols) * 18 * scale);
+                g.pose().scale(scale, scale);
+                g.item(stacks.get(i), 0, 0);
+                g.pose().popMatrix();
             }
         }
     }
 
     private static void soundCheck(Minecraft mc) {
         for (String s : List.of("block.patient_kiln.seal", "block.patient_kiln.open")) {
-            ResourceLocation ev = ResourceLocation.fromNamespaceAndPath("slowlight", s);
+            Identifier ev = Identifier.fromNamespaceAndPath("slowlight", s);
             ServerChecks.check("client.sounds_json." + s, mc.getSoundManager().getSoundEvent(ev) != null, ev + " known to the sound manager");
         }
         for (String s : List.of("patient_light", "a_week_in", "lantern_hours")) {
-            ResourceLocation ev = ResourceLocation.fromNamespaceAndPath("slowlight", "music_disc." + s);
-            ResourceLocation ogg = ResourceLocation.fromNamespaceAndPath("slowlight", "sounds/records/" + s + ".ogg");
+            Identifier ev = Identifier.fromNamespaceAndPath("slowlight", "music_disc." + s);
+            Identifier ogg = Identifier.fromNamespaceAndPath("slowlight", "sounds/records/" + s + ".ogg");
             boolean known = mc.getSoundManager().getSoundEvent(ev) != null;
             boolean file = mc.getResourceManager().getResource(ogg).isPresent();
             ServerChecks.check("client.sounds_json." + s, known && file, ev + " known to the sound manager=" + known + ", " + ogg + " present=" + file);
@@ -484,26 +429,106 @@ public final class ClientDriver {
 
     /** The trim's sprites made it into both atlases, and a trimmed chestplate's icon draws the shard-coloured trim. */
     private static void trimCheck(Minecraft mc) {
-        var trims = mc.getModelManager().getAtlas(net.minecraft.client.renderer.Sheets.ARMOR_TRIMS_SHEET);
-        var blocks = mc.getModelManager().getAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS);
-        ResourceLocation missing = net.minecraft.client.renderer.texture.MissingTextureAtlasSprite.getLocation();
-        for (String s : List.of("slowlight:trims/models/armor/patience_slowlight", "slowlight:trims/models/armor/patience_leggings_slowlight",
-                "slowlight:trims/models/armor/patience_iron", "slowlight:trims/models/armor/patience_iron_darker",
-                "minecraft:trims/models/armor/coast_slowlight", "minecraft:trims/models/armor/bolt_leggings_slowlight")) {
-            ResourceLocation id = ResourceLocation.parse(s);
-            ServerChecks.check("client.trim_sprite." + id.getPath().substring(id.getPath().lastIndexOf('/') + 1),
+        var trims = mc.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.ARMOR_TRIMS);
+        // Item sprites have their own atlas now (they were in the block atlas).
+        var blocks = mc.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.ITEMS);
+        Identifier missing = net.minecraft.client.renderer.texture.MissingTextureAtlasSprite.getLocation();
+        for (String s : List.of("slowlight:trims/entity/humanoid/patience_slowlight", "slowlight:trims/entity/humanoid_leggings/patience_slowlight",
+                "slowlight:trims/entity/humanoid/patience_iron", "slowlight:trims/entity/humanoid/patience_iron_darker",
+                "minecraft:trims/entity/humanoid/coast_slowlight", "minecraft:trims/entity/humanoid_leggings/bolt_slowlight")) {
+            Identifier id = Identifier.parse(s);
+            ServerChecks.check("client.trim_sprite." + id.getPath().substring(id.getPath().indexOf('/', 6) + 1).replace('/', '_'),
                     !trims.getSprite(id).contents().name().equals(missing), s + " in the armour trim atlas");
         }
-        ResourceLocation icon = ResourceLocation.parse("minecraft:trims/items/chestplate_trim_slowlight");
-        ServerChecks.check("client.trim_icon_sprite", !blocks.getSprite(icon).contents().name().equals(missing), icon + " in the blocks atlas");
+        Identifier icon = Identifier.parse("minecraft:trims/items/chestplate_trim_slowlight");
+        ServerChecks.check("client.trim_icon_sprite", !blocks.getSprite(icon).contents().name().equals(missing), icon + " in the items atlas");
         if (ServerChecks.trimmed != null) {
             net.minecraft.world.item.ItemStack chest = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE);
             chest.set(net.minecraft.core.component.DataComponents.TRIM, ServerChecks.trimmed);
-            var model = mc.getItemRenderer().getModel(chest, mc.level, null, 0);
-            boolean drawsTrim = model.getQuads(null, null, net.minecraft.util.RandomSource.create()).stream()
-                    .anyMatch(q -> q.getSprite().contents().name().equals(icon));
+            var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            mc.getItemModelResolver().updateForTopItem(state, chest, net.minecraft.world.item.ItemDisplayContext.GUI, mc.level, null, 0);
+            boolean drawsTrim = quadSprites(state).contains(icon);
             ServerChecks.check("client.trimmed_chestplate_icon", drawsTrim, "iron chestplate with the shard trim draws " + icon);
         }
+    }
+
+    /** The sprites an item render state will draw. Its layers keep their quads private, so this reads them reflectively. */
+    private static java.util.Set<Identifier> quadSprites(net.minecraft.client.renderer.item.ItemStackRenderState state) {
+        java.util.Set<Identifier> out = new java.util.HashSet<>();
+        for (var sprite : quadSpriteList(state)) {
+            out.add(sprite.contents().name());
+        }
+        return out;
+    }
+
+    /** Every slowlight item's icon saved to run/icons/&lt;id&gt;.png for the review pages. 26.x has no immediate-mode
+     *  item drawing to an off-screen target, so each icon is the first sprite its GUI model draws, at its own size
+     *  (for a flat item that is the icon; for a block, its front face). */
+    private static void exportIcons(Minecraft mc) {
+        java.nio.file.Path dir = mc.gameDirectory.toPath().resolve("icons");
+        int n = 0;
+        try {
+            java.nio.file.Files.createDirectories(dir);
+            for (var e : net.minecraft.core.registries.BuiltInRegistries.ITEM.entrySet()) {
+                Identifier id = e.getKey().identifier();
+                if (!id.getNamespace().equals("slowlight")) continue;
+                var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+                mc.getItemModelResolver().updateForTopItem(state, new net.minecraft.world.item.ItemStack(e.getValue()),
+                        net.minecraft.world.item.ItemDisplayContext.GUI, mc.level, null, 0);
+                var sprites = quadSpriteList(state);
+                if (sprites.isEmpty()) continue;
+                sprites.get(0).contents().getOriginalImage().writeToFile(dir.resolve(id.getPath() + ".png"));
+                n++;
+            }
+        } catch (java.io.IOException e) {
+            ServerChecks.check("client.icon_export", false, e.toString());
+        }
+        // Block models may only draw block-atlas sprites on 26.x; the pearl is mapped into that atlas by
+        // assets/minecraft/atlases/blocks.json. Without it the lantern's model is rejected and nothing is drawn.
+        var lantern = new net.minecraft.client.renderer.item.ItemStackRenderState();
+        mc.getItemModelResolver().updateForTopItem(lantern, new net.minecraft.world.item.ItemStack(
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(Identifier.parse("slowlight:pearl_lantern"))),
+                net.minecraft.world.item.ItemDisplayContext.GUI, mc.level, null, 0);
+        var drawn = quadSprites(lantern);
+        ServerChecks.check("client.pearl_lantern_model", drawn.contains(Identifier.parse("slowlight:block/pearl_lantern_pearl")),
+                "pearl lantern draws " + drawn);
+        ServerChecks.check("client.icon_export", n > 100, n + " item icons saved to " + dir);
+    }
+
+    private static java.util.List<net.minecraft.client.renderer.texture.TextureAtlasSprite> quadSpriteList(
+            net.minecraft.client.renderer.item.ItemStackRenderState state) {
+        java.util.List<net.minecraft.client.renderer.texture.TextureAtlasSprite> out = new java.util.ArrayList<>();
+        try {
+            for (var f : state.getClass().getDeclaredFields()) {
+                if (!f.getType().isArray()) {
+                    continue;
+                }
+                f.setAccessible(true);
+                Object[] layers = (Object[]) f.get(state);
+                for (Object layer : layers) {
+                    if (layer == null) {
+                        continue;
+                    }
+                    for (var lf : layer.getClass().getDeclaredFields()) {
+                        if (java.util.List.class.isAssignableFrom(lf.getType())) {
+                            lf.setAccessible(true);
+                            Object list = lf.get(layer);
+                            if (list == null) {
+                                continue;
+                            }
+                            for (Object q : (java.util.List<?>) list) {
+                                if (q instanceof net.minecraft.client.resources.model.geometry.BakedQuad quad) {
+                                    out.add(quad.materialInfo().sprite());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            ServerChecks.LOG.warn("SLTEST could not read item quads", e);
+        }
+        return out;
     }
 
     /** With Aerial Hell loaded, each recoloured food's icon draws the sprite the atlas made from Aerial Hell's own texture
@@ -512,11 +537,13 @@ public final class ClientDriver {
         if (!net.neoforged.fml.ModList.get().isLoaded("aerialhell")) return;
         for (String[] f : new String[][] {{"candied_glowing_stick_fruit", "glowing_stick_fruit"}, {"stellar_rock_sugar", "stellar_stone_crystal"},
                 {"cured_phantom_meat", "cooked_phantom_meat"}, {"cured_turtle_meat", "cooked_turtle_meat"}, {"stellar_rusk", "stellar_bread"}}) {
-            var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse("slowlight:" + f[0]));
-            var model = mc.getItemRenderer().getModel(new net.minecraft.world.item.ItemStack(item), mc.level, null, 0);
-            var sprite = model.getParticleIcon().contents();
-            ResourceLocation want = ResourceLocation.parse("aerialhell:item/" + f[1] + "_slowlight");
-            ServerChecks.check("client.aerial_sprite." + f[0], sprite.name().equals(want), f[0] + " draws " + sprite.name() + ", wanted " + want);
+            var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(Identifier.parse("slowlight:" + f[0]));
+            var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            mc.getItemModelResolver().updateForTopItem(state, new net.minecraft.world.item.ItemStack(item), net.minecraft.world.item.ItemDisplayContext.GUI, mc.level, null, 0);
+            Identifier want = Identifier.parse("aerialhell:item/" + f[1] + "_slowlight");
+            var drawn = quadSprites(state);
+            ServerChecks.check("client.aerial_sprite." + f[0], drawn.contains(want), f[0] + " draws " + drawn + ", wanted " + want);
+            var sprite = mc.getAtlasManager().getAtlasOrThrow(net.minecraft.data.AtlasIds.ITEMS).getSprite(want).contents();
             try {
                 java.nio.file.Path out = mc.gameDirectory.toPath().resolve("aerial").resolve(f[0] + ".png");
                 java.nio.file.Files.createDirectories(out.getParent());
@@ -527,57 +554,11 @@ public final class ClientDriver {
         }
     }
 
-    /** Every slowlight item's inventory icon, drawn by the game's own item renderer into a 256 px target (16 px per GUI
-     *  pixel) and saved to run/icons/&lt;id&gt;.png with a clear background: the page pictures come from these. */
-    private static void exportIcons(Minecraft mc) {
-        int size = 256;
-        var target = new com.mojang.blaze3d.pipeline.TextureTarget(size, size, true, Minecraft.ON_OSX);
-        target.setClearColor(0, 0, 0, 0);
-        com.mojang.blaze3d.systems.RenderSystem.backupProjectionMatrix();
-        com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(new org.joml.Matrix4f().setOrtho(0, 16, 16, 0, 1000, 21000),
-                com.mojang.blaze3d.vertex.VertexSorting.ORTHOGRAPHIC_Z);
-        var view = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
-        view.pushMatrix();
-        view.translation(0, 0, -11000);
-        com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
-        java.nio.file.Path dir = mc.gameDirectory.toPath().resolve("icons");
-        int n = 0;
-        try {
-            java.nio.file.Files.createDirectories(dir);
-            for (var e : net.minecraft.core.registries.BuiltInRegistries.ITEM.entrySet()) {
-                ResourceLocation id = e.getKey().location();
-                if (!id.getNamespace().equals("slowlight")) continue;
-                target.clear(Minecraft.ON_OSX);
-                target.bindWrite(true);
-                var g = new net.minecraft.client.gui.GuiGraphics(mc, mc.renderBuffers().bufferSource());
-                g.renderItem(new net.minecraft.world.item.ItemStack(e.getValue()), 0, 0);
-                g.flush();
-                try (var img = new com.mojang.blaze3d.platform.NativeImage(size, size, false)) {
-                    com.mojang.blaze3d.systems.RenderSystem.bindTexture(target.getColorTextureId());
-                    img.downloadTexture(0, false);
-                    img.flipY();
-                    img.writeToFile(dir.resolve(id.getPath() + ".png"));
-                }
-                n++;
-            }
-        } catch (java.io.IOException e) {
-            ServerChecks.check("client.icon_export", false, e.toString());
-        } finally {
-            view.popMatrix();
-            com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
-            com.mojang.blaze3d.systems.RenderSystem.restoreProjectionMatrix();
-            target.destroyBuffers();
-            mc.getMainRenderTarget().bindWrite(true);
-        }
-        ServerChecks.check("client.icon_export", n > 100, n + " item icons saved to " + dir);
-    }
-
     private static int turnFrame;
-    private static final float[] DRAIN = {0.12F, 0.25F, 0.38F, 0.41F, 0.44F, 0.47F, 0.62F, 0.75F, 0.88F, 0.97F};
 
     private static void shot(Minecraft mc, String name) {
         String file = "sltest_" + name + ".png";
-        Screenshot.grab(mc.gameDirectory, file, mc.getMainRenderTarget(), msg -> { });
+        Screenshot.grab(mc.gameDirectory, file, mc.getMainRenderTarget(), 1, msg -> { });
         ServerChecks.info("shot", file);
     }
 

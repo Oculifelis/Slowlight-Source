@@ -7,15 +7,9 @@
     "BBB"
   ],
   "key": {
-    "B": {
-      "item": "minecraft:brick"
-    },
-    "K": {
-      "item": "slowlight:patient_kiln"
-    },
-    "M": {
-      "item": "minecraft:mud_bricks"
-    }
+    "B": "minecraft:brick",
+    "K": "slowlight:patient_kiln",
+    "M": "minecraft:mud_bricks"
   },
   "result": {
     "id": "slowlight:long_kiln",

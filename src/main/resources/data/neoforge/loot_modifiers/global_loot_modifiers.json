@@ -1,10 +1,11 @@
 {
+  "neoforge:conditions": [ { "type": "neoforge:never" } ],
   "replace": false,
   "entries": [
-    "slowlight:sniffer_shard",
-    "slowlight:sniffer_seeds",
-    "slowlight:sherd_trail_ruins",
     "slowlight:sherd_desert_well",
-    "slowlight:sniffer_sapling"
+    "slowlight:sherd_trail_ruins",
+    "slowlight:sniffer_sapling",
+    "slowlight:sniffer_seeds",
+    "slowlight:sniffer_shard"
   ]
 }

@@ -2,12 +2,8 @@
   "type": "minecraft:crafting_shaped",
   "category": "building",
   "key": {
-    "P": {
-      "item": "slowlight:lanternfruit_peel"
-    },
-    "T": {
-      "item": "minecraft:torch"
-    }
+    "P": "slowlight:lanternfruit_peel",
+    "T": "minecraft:torch"
   },
   "pattern": [
     " P ",

@@ -2,7 +2,7 @@
   "parent": "minecraft:block/block",
   "render_type": "minecraft:translucent",
   "textures": {
-    "s": "minecraft:item/compass_16",
+    "s": "slowlight:block/display/compass_16",
     "particle": "minecraft:block/polished_deepslate"
   },
   "elements": [

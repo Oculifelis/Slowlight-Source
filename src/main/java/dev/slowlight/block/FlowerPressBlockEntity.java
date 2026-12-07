@@ -4,17 +4,18 @@ import dev.slowlight.SlowlightCrafts;
 import dev.slowlight.recipe.AgeingRecipe;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Containers;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * One flower between two boards. Anything in #slowlight:pressable goes in; after {@link #DAYS} days it is a Pressed
@@ -24,10 +25,8 @@ import net.minecraft.world.level.block.state.BlockState;
 public class FlowerPressBlockEntity extends BlockEntity implements WorldlyContainer {
     public static final int DAYS = 3;
     private static final int[] SLOT = {0};
-    private static final int[] NONE = {};
 
     private ItemStack held = ItemStack.EMPTY;
-    /** Game time the flower went in, or -1 when it is pressed (or there is none). */
     /** When the flower went in; UNSET once it is pressed (a game time can be below 0 when time is set back). */
     private static final long UNSET = Long.MIN_VALUE;
     private long since = UNSET;
@@ -101,7 +100,7 @@ public class FlowerPressBlockEntity extends BlockEntity implements WorldlyContai
             return;
         }
         if (level.getGameTime() - press.since >= (long) DAYS * AgeingRecipe.TICKS_PER_DAY) {
-            press.held = SlowlightCrafts.pressed(press.held.getItemHolder());
+            press.held = SlowlightCrafts.pressed(press.held.typeHolder());
             press.since = UNSET;
             press.changed(true);
             level.playSound(null, pos, SoundEvents.BOOK_PAGE_TURN, SoundSource.BLOCKS, 1.0F, 1.0F);
@@ -119,6 +118,15 @@ public class FlowerPressBlockEntity extends BlockEntity implements WorldlyContai
             }
             level.updateNeighbourForOutputSignal(worldPosition, state.getBlock());
         }
+    }
+
+    /** Broken: what is inside drops (not take(): that sets the block's state, and the block is already going). */
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (level != null) {
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), held);
+        }
+        clearContent();
     }
 
     // ---- container: one slot, in from above or the side, out from below once pressed ---------------------------
@@ -191,18 +199,18 @@ public class FlowerPressBlockEntity extends BlockEntity implements WorldlyContai
     // ---- saving -------------------------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
         if (!held.isEmpty()) {
-            tag.put("Held", held.save(registries));
+            output.store("Held", ItemStack.CODEC, held);
         }
-        tag.putLong("Since", since);
+        output.putLong("Since", since);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        held = tag.contains("Held") ? ItemStack.parseOptional(registries, tag.getCompound("Held")) : ItemStack.EMPTY;
-        since = tag.contains("Since") ? tag.getLong("Since") : UNSET;
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        held = input.read("Held", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        since = input.getLongOr("Since", UNSET);
     }
 }

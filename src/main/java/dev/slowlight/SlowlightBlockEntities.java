@@ -15,30 +15,25 @@ public final class SlowlightBlockEntities {
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Slowlight.MOD_ID);
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PatientKilnBlockEntity>> PATIENT_KILN =
-            BLOCK_ENTITIES.register("patient_kiln", () -> BlockEntityType.Builder
-                    .of(PatientKilnBlockEntity::new, SlowlightBlocks.PATIENT_KILN.get())
-                    .build(null));
+            BLOCK_ENTITIES.register("patient_kiln", () -> new BlockEntityType<>(PatientKilnBlockEntity::new,
+                    SlowlightBlocks.PATIENT_KILN.get()));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LongKilnBlockEntity>> LONG_KILN =
-            BLOCK_ENTITIES.register("long_kiln", () -> BlockEntityType.Builder
-                    .of(LongKilnBlockEntity::new, SlowlightBlocks.LONG_KILN.get())
-                    .build(null));
+            BLOCK_ENTITIES.register("long_kiln", () -> new BlockEntityType<>(LongKilnBlockEntity::new,
+                    SlowlightBlocks.LONG_KILN.get()));
 
     // ---- branch rest (begin) ----
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SandglassBlockEntity>> SANDGLASS =
-            BLOCK_ENTITIES.register("sandglass", () -> BlockEntityType.Builder
-                    .of(SandglassBlockEntity::new, SlowlightBlocks.SANDGLASS.get())
-                    .build(null));
+            BLOCK_ENTITIES.register("sandglass", () -> new BlockEntityType<>(SandglassBlockEntity::new,
+                    SlowlightBlocks.SANDGLASS.get()));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<KeepsakeUrnBlockEntity>> KEEPSAKE_URN =
-            BLOCK_ENTITIES.register("keepsake_urn", () -> BlockEntityType.Builder
-                    .of(KeepsakeUrnBlockEntity::new, SlowlightBlocks.KEEPSAKE_URN.get())
-                    .build(null));
+            BLOCK_ENTITIES.register("keepsake_urn", () -> new BlockEntityType<>(KeepsakeUrnBlockEntity::new,
+                    SlowlightBlocks.KEEPSAKE_URN.get()));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EmberKilnBlockEntity>> EMBER_KILN =
-            BLOCK_ENTITIES.register("ember_kiln", () -> BlockEntityType.Builder
-                    .of(EmberKilnBlockEntity::new, SlowlightBlocks.EMBER_KILN.get())
-                    .build(null));
+            BLOCK_ENTITIES.register("ember_kiln", () -> new BlockEntityType<>(EmberKilnBlockEntity::new,
+                    SlowlightBlocks.EMBER_KILN.get()));
     // ---- branch rest (end) ----
 
     private SlowlightBlockEntities() {

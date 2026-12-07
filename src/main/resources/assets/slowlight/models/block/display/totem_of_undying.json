@@ -2,7 +2,7 @@
   "parent": "minecraft:block/block",
   "render_type": "minecraft:translucent",
   "textures": {
-    "s": "minecraft:item/totem_of_undying",
+    "s": "slowlight:block/display/totem_of_undying",
     "particle": "minecraft:block/polished_deepslate"
   },
   "elements": [

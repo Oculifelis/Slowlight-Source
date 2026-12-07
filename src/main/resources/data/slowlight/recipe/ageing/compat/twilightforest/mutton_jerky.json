@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:cooked_mutton"
-  },
+  "ingredient": "minecraft:cooked_mutton",
   "result": {
     "id": "twilightforest:mutton_jerky",
     "count": 1

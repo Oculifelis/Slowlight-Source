@@ -3,9 +3,7 @@
   "category": "misc",
   "group": "light_blue_dye",
   "ingredients": [
-    {
-      "item": "slowlight:duskbloom_petals"
-    }
+    "slowlight:duskbloom_petals"
   ],
   "result": {
     "id": "minecraft:light_blue_dye",
