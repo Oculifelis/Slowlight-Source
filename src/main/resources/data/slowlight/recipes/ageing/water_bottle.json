@@ -1,0 +1,17 @@
+{
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "minecraft:glass_bottle"
+  },
+  "result": {
+    "item": "minecraft:potion",
+    "count": 1,
+    "nbt": {
+      "Potion": "minecraft:water"
+    }
+  },
+  "days": 1,
+  "condition": {
+    "weather": "rain"
+  }
+}

@@ -54,17 +54,17 @@ final class FireflyChecks {
         FoodProperties food = new ItemStack(SlowlightFireflies.FIREFLY_MEAD.get()).getFoodProperties(player);
         boolean nv = false, glow = false;
         if (food != null) {
-            for (var e : food.effects()) {
-                nv |= e.effect().is(MobEffects.NIGHT_VISION) && e.effect().getDuration() == 3600;
-                glow |= e.effect().is(MobEffects.GLOWING) && e.effect().getDuration() == 600;
+            for (var e : food.getEffects()) {
+                nv |= e.getFirst().getEffect() == MobEffects.NIGHT_VISION && e.getFirst().getDuration() == 3600;
+                glow |= e.getFirst().getEffect() == MobEffects.GLOWING && e.getFirst().getDuration() == 600;
             }
         }
         check("fireflies.mead_effects", nv && glow, "night vision 3 min " + nv + ", glowing 30 s " + glow);
 
-        boolean colorfly = net.neoforged.fml.ModList.get().isLoaded(SlowlightFireflies.COLORFLY);
+        boolean colorfly = net.minecraftforge.fml.ModList.get().isLoaded(SlowlightFireflies.COLORFLY);
         var recipes = server.getRecipeManager();
         for (String id : java.util.List.of("ageing/firefly_mead", "greenfly_gloamwood_lantern", "bluefly_gloamwood_lantern")) {
-            boolean present = recipes.byKey(ResourceLocation.fromNamespaceAndPath("slowlight", id)).isPresent();
+            boolean present = recipes.byKey(new ResourceLocation("slowlight", id)).isPresent();
             check("fireflies.recipe." + id, present == colorfly, id + " loaded=" + present + ", colorfly=" + colorfly);
         }
     }

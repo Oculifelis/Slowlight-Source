@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "aerialhell"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "aerialhell:cooked_phantom_meat"
+  },
+  "result": {
+    "item": "slowlight:cured_phantom_meat",
+    "count": 1
+  },
+  "days": 4
+}

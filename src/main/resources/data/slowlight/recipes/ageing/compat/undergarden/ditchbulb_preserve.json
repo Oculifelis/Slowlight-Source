@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "undergarden"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "undergarden:ditchbulb"
+  },
+  "result": {
+    "item": "slowlight:ditchbulb_preserve",
+    "count": 1
+  },
+  "days": 4
+}

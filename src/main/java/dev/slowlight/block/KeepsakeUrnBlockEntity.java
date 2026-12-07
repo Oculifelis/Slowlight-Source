@@ -3,10 +3,9 @@ package dev.slowlight.block;
 import dev.slowlight.Slowlight;
 import dev.slowlight.SlowlightBlockEntities;
 import dev.slowlight.recipe.AgeingRecipe;
-import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.advancements.Advancement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -35,8 +34,8 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
     public static final int[] SEAL_DAYS = {1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30};
     private static final int[] NO_SLOTS = new int[0];
     private static final int[] ALL_SLOTS = {0, 1, 2, 3, 4, 5, 6, 7, 8};
-    private static final ResourceLocation KEEPSAKE = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "keepsake");
-    private static final ResourceLocation LONG_SEAL = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "long_seal");
+    private static final ResourceLocation KEEPSAKE = new ResourceLocation(Slowlight.MOD_ID, "keepsake");
+    private static final ResourceLocation LONG_SEAL = new ResourceLocation(Slowlight.MOD_ID, "long_seal");
     /** A seal at least this long earns the long-seal advancement when opened. */
     public static final int LONG_SEAL_DAYS = 30;
 
@@ -96,7 +95,7 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
         if (ripe && player instanceof ServerPlayer sp) {
             ripe = false;
             setChanged();
-            AdvancementHolder adv = sp.server.getAdvancements().get(KEEPSAKE);
+            Advancement adv = sp.server.getAdvancements().getAdvancement(KEEPSAKE);
             if (adv != null) {
                 sp.getAdvancements().award(adv, "opened");
             }
@@ -118,7 +117,7 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
         urn.setChanged();
         level.setBlock(pos, state.setValue(KeepsakeUrnBlock.SEALED, false), 3);
         level.playSound(null, pos, SoundEvents.HONEYCOMB_WAX_ON, SoundSource.BLOCKS, 0.8F, 0.6F);
-        level.playSound(null, pos, SoundEvents.DECORATED_POT_INSERT, SoundSource.BLOCKS, 0.5F, 1.3F);
+        level.playSound(null, pos, SoundEvents.DECORATED_POT_PLACE, SoundSource.BLOCKS, 0.5F, 1.3F);
     }
 
     // ---- container ----------------------------------------------------------------------------------------------
@@ -128,14 +127,44 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
         return Component.translatable("block.slowlight.keepsake_urn");
     }
 
+    // 1.20.1's BaseContainerBlockEntity leaves the container itself to the subclass.
+
     @Override
-    protected NonNullList<ItemStack> getItems() {
-        return items;
+    public boolean isEmpty() {
+        return items.stream().allMatch(ItemStack::isEmpty);
     }
 
     @Override
-    protected void setItems(NonNullList<ItemStack> items) {
-        this.items = items;
+    public ItemStack getItem(int slot) {
+        return items.get(slot);
+    }
+
+    @Override
+    public ItemStack removeItem(int slot, int count) {
+        ItemStack out = ContainerHelper.removeItem(items, slot, count);
+        if (!out.isEmpty()) {
+            setChanged();
+        }
+        return out;
+    }
+
+    @Override
+    public ItemStack removeItemNoUpdate(int slot) {
+        return ContainerHelper.takeItem(items, slot);
+    }
+
+    @Override
+    public void setItem(int slot, ItemStack stack) {
+        items.set(slot, stack);
+        if (stack.getCount() > getMaxStackSize()) {
+            stack.setCount(getMaxStackSize());
+        }
+        setChanged();
+    }
+
+    @Override
+    public void clearContent() {
+        items.clear();
     }
 
     @Override
@@ -150,7 +179,7 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
 
     @Override
     public boolean stillValid(Player player) {
-        return !sealed() && super.stillValid(player);
+        return !sealed() && net.minecraft.world.Container.stillValidBlockEntity(this, player);
     }
 
     /** Hoppers may fill and empty it like a barrel, but not through the wax. */
@@ -172,9 +201,9 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
     // ---- saving -------------------------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        ContainerHelper.saveAllItems(tag, items, registries);
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        ContainerHelper.saveAllItems(tag, items);
         tag.putInt("Planned", planned);
         tag.putLong("OpensAt", opensAt);
         tag.putBoolean("Ripe", ripe);
@@ -182,13 +211,36 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    public void load(CompoundTag tag) {
+        super.load(tag);
         items = NonNullList.withSize(SLOTS, ItemStack.EMPTY);
-        ContainerHelper.loadAllItems(tag, items, registries);
+        ContainerHelper.loadAllItems(tag, items);
         planned = tag.contains("Planned") ? tag.getInt("Planned") : 7;
         opensAt = tag.contains("OpensAt") ? tag.getLong("OpensAt") : -1L;
         ripe = tag.getBoolean("Ripe");
         ranDays = tag.getInt("RanDays");
+    }
+
+    // ---- capabilities -------------------------------------------------------------------------------------------
+
+    private final net.minecraftforge.common.util.LazyOptional<? extends net.minecraftforge.items.IItemHandler>[] sided =
+            net.minecraftforge.items.wrapper.SidedInvWrapper.create(this, Direction.values());
+
+    /** The urn is a plain container to anything that asks, except through its wax: every side goes through the faces. */
+    @Override
+    public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(net.minecraftforge.common.capabilities.Capability<T> cap,
+                                                                           @org.jetbrains.annotations.Nullable Direction side) {
+        if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER && side != null && !remove) {
+            return sided[side.ordinal()].cast();
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        for (var c : sided) {
+            c.invalidate();
+        }
     }
 }

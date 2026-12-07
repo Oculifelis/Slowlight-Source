@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:still_shard_block_shiny_bordered"
+  },
+  "result": "slowlight:still_shard_block_shiny_bordered_slab",
+  "count": 2
+}

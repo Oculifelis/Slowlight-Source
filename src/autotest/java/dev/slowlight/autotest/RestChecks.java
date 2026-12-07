@@ -32,7 +32,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -45,9 +45,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import java.util.List;
 import java.util.Optional;
@@ -60,7 +60,7 @@ import static dev.slowlight.autotest.ServerChecks.info;
  * and Still Shard, and the old kiln ruin. ServerChecks starts it from setScene; it then runs on its own few ticks, all
  * done well before the main test's seven-day sprint, in its own patch of ground east of the kiln row (x 40..60).
  */
-@EventBusSubscriber(modid = "slowlight_autotest")
+@Mod.EventBusSubscriber(modid = "slowlight_autotest")
 public final class RestChecks {
     private static final int Y = -60;
     private static final BlockPos GLASS = new BlockPos(40, Y, 4);
@@ -98,8 +98,8 @@ public final class RestChecks {
     }
 
     @SubscribeEvent
-    static void tick(ServerTickEvent.Post event) {
-        if (t < 0) {
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (t < 0 || event.phase != TickEvent.Phase.END) {
             return;
         }
         MinecraftServer server = event.getServer();
@@ -134,17 +134,17 @@ public final class RestChecks {
         } else if (t == 35) {
             // Wind the glass on to a second before the sand runs out, and the first urn's seal to its last second.
             SandglassBlockEntity glass = (SandglassBlockEntity) level.getBlockEntity(GLASS);
-            CompoundTag tag = glass.saveWithoutMetadata(level.registryAccess());
+            CompoundTag tag = glass.saveWithoutMetadata();
             // The glass looks at its sand every 20 game ticks, so it runs out on the next such tick: the turn
             // (pulse 4 ticks, tumble 12) then always finishes well before t=75, whatever time the world started at.
             long left = 20L - level.getGameTime() % 20L;
             tag.putLong("StartedAt", level.getGameTime() - AgeingRecipe.TICKS_PER_DAY + left);
-            glass.loadWithComponents(tag, level.registryAccess());
+            glass.load(tag);
             glassShiftedAt = level.getGameTime();
             KeepsakeUrnBlockEntity urn = (KeepsakeUrnBlockEntity) level.getBlockEntity(URN);
-            CompoundTag u = urn.saveWithoutMetadata(level.registryAccess());
+            CompoundTag u = urn.saveWithoutMetadata();
             u.putLong("OpensAt", level.getGameTime() + 20);
-            urn.loadWithComponents(u, level.registryAccess());
+            urn.load(u);
         } else if (t == 60) {
             sundialTicked(level);
         } else if (t == 75) {
@@ -165,7 +165,7 @@ public final class RestChecks {
         BlockState state = SlowlightBlocks.GLOAMWOOD_BUTTON.get().defaultBlockState()
                 .setValue(ButtonBlock.FACE, AttachFace.FLOOR);
         level.setBlock(BUTTON, state, 3);
-        ((ButtonBlock) state.getBlock()).press(state, level, BUTTON, null);
+        ((ButtonBlock) state.getBlock()).press(state, level, BUTTON);
         check("button.pressed", level.getBlockState(BUTTON).getValue(ButtonBlock.POWERED), "first press powers it");
     }
 
@@ -173,7 +173,7 @@ public final class RestChecks {
     private static void buttonAgain(ServerLevel level) {
         BlockState state = level.getBlockState(BUTTON);
         check("button.one_tick", !state.getValue(ButtonBlock.POWERED), "released after one tick, powered=" + state.getValue(ButtonBlock.POWERED));
-        ((ButtonBlock) state.getBlock()).press(state, level, BUTTON, null);
+        ((ButtonBlock) state.getBlock()).press(state, level, BUTTON);
         check("button.repress", level.getBlockState(BUTTON).getValue(ButtonBlock.POWERED), "pressed again straight away");
     }
 
@@ -181,40 +181,39 @@ public final class RestChecks {
 
     private static void registryChecks(MinecraftServer server, ServerLevel level) {
         for (String id : List.of("sandglass", "keepsake_urn", "ember_kiln", "sundial")) {
-            ResourceLocation rl = ResourceLocation.fromNamespaceAndPath("slowlight", id);
+            ResourceLocation rl = new ResourceLocation("slowlight", id);
             check("rest.block." + id, BuiltInRegistries.BLOCK.containsKey(rl) && BuiltInRegistries.ITEM.containsKey(rl)
                     && (id.equals("sundial") || BuiltInRegistries.BLOCK_ENTITY_TYPE.containsKey(rl)),
                     id.equals("sundial") ? "block and item " + rl + " (no block entity)" : "block, item and block entity " + rl);
             check("rest.recipe." + id, server.getRecipeManager().byKey(rl).isPresent(), "crafting recipe " + rl);
-            check("rest.loot." + id, server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE,
-                    ResourceLocation.fromNamespaceAndPath("slowlight", "blocks/" + id))) != net.minecraft.world.level.storage.loot.LootTable.EMPTY,
+            check("rest.loot." + id, server.getLootData().getLootTable(new ResourceLocation("slowlight", "blocks/" + id)) != net.minecraft.world.level.storage.loot.LootTable.EMPTY,
                     "loot table blocks/" + id);
             check("rest.mineable." + id, BuiltInRegistries.BLOCK.get(rl).defaultBlockState()
                     .is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE), id + " is pickaxe-mineable");
         }
-        check("rest.still_shard.item", BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse("slowlight:still_shard")),
+        check("rest.still_shard.item", BuiltInRegistries.ITEM.containsKey(new ResourceLocation("slowlight:still_shard")),
                 "item slowlight:still_shard");
         check("rest.still_shard.trim_material", server.registryAccess().registryOrThrow(Registries.TRIM_MATERIAL)
-                        .containsKey(ResourceLocation.parse("slowlight:still"))
+                        .containsKey(new ResourceLocation("slowlight:still"))
                         && new ItemStack(SlowlightItems.STILL_SHARD.get()).is(net.minecraft.tags.ItemTags.TRIM_MATERIALS),
                 "trim material slowlight:still, shard in #trim_materials");
-        Optional<RecipeHolder<?>> still = server.getRecipeManager().byKey(ResourceLocation.parse("slowlight:ageing/still_shard"));
-        boolean voidSky = still.isPresent() && still.get().value() instanceof AgeingRecipe r
+        Optional<? extends Recipe<?>> still = server.getRecipeManager().byKey(new ResourceLocation("slowlight:ageing/still_shard"));
+        boolean voidSky = still.isPresent() && still.get() instanceof AgeingRecipe r
                 && r.condition().sky() == AgeingCondition.Sky.VOID
                 && r.condition().dimension().map(d -> d.equals(Level.END.location())).orElse(false);
-        check("rest.still_shard.recipe_end_void", voidSky, "ageing/still_shard wants void sky in the End: " + still.map(h -> h.value().toString()).orElse("missing"));
+        check("rest.still_shard.recipe_end_void", voidSky, "ageing/still_shard wants void sky in the End: " + still.map(h -> h.toString()).orElse("missing"));
         int advs = 0;
         for (String a : List.of("sandglass_week", "keepsake", "ember_kiln", "still_shard")) {
-            if (server.getAdvancements().get(ResourceLocation.fromNamespaceAndPath("slowlight", a)) != null) {
+            if (server.getAdvancements().getAdvancement(new ResourceLocation("slowlight", a)) != null) {
                 advs++;
             }
         }
         check("rest.advancements", advs == 4, advs + " of 4 branch-rest advancements loaded");
         // SL50: every crafting recipe has a recipe-book unlock (guide_book only with Patchouli).
         long unlocks = server.getAdvancements().getAllAdvancements().stream()
-                .filter(x -> x.id().getNamespace().equals("slowlight") && x.id().getPath().startsWith("recipes/")).count();
-        var kilnUnlock = server.getAdvancements().get(ResourceLocation.parse("slowlight:recipes/building/patient_kiln"));
-        check("rest.recipe_unlocks", unlocks == (net.neoforged.fml.ModList.get().isLoaded("patchouli") ? 362 : 361) && kilnUnlock != null,
+                .filter(x -> x.getId().getNamespace().equals("slowlight") && x.getId().getPath().startsWith("recipes/")).count();
+        var kilnUnlock = server.getAdvancements().getAdvancement(new ResourceLocation("slowlight:recipes/building/patient_kiln"));
+        check("rest.recipe_unlocks", unlocks == (net.minecraftforge.fml.ModList.get().isLoaded("patchouli") ? 362 : 361) && kilnUnlock != null,
                 unlocks + " recipe unlock advancements (guide book one needs Patchouli), patient_kiln unlock " + (kilnUnlock != null));
     }
 
@@ -235,10 +234,10 @@ public final class RestChecks {
         }
         check("sandglass.wraps_after_seven", glass.days() == 1, "eight clicks, days=" + glass.days());
         // A restart reloads the block entity from its save; days left hang on game time, which the world keeps.
-        net.minecraft.nbt.CompoundTag glassSaved = glass.saveWithoutMetadata(level.registryAccess());
+        net.minecraft.nbt.CompoundTag glassSaved = glass.saveWithoutMetadata();
         SandglassBlockEntity glassBack = new SandglassBlockEntity(GLASS, level.getBlockState(GLASS));
-        glassBack.loadWithComponents(glassSaved, level.registryAccess());
-        check("sandglass.survives_restart", glassBack.saveWithoutMetadata(level.registryAccess()).equals(glassSaved) && glassBack.days() == 1,
+        glassBack.load(glassSaved);
+        check("sandglass.survives_restart", glassBack.saveWithoutMetadata().equals(glassSaved) && glassBack.days() == 1,
                 "saved " + glassSaved);
     }
 
@@ -273,10 +272,10 @@ public final class RestChecks {
         check("urn.sealed_will_not_open", !(player.containerMenu instanceof net.minecraft.world.inventory.DispenserMenu),
                 "menu after clicking sealed urn: " + player.containerMenu.getClass().getSimpleName());
         // A restart reloads the block entity from its save; days left hang on game time, which the world keeps.
-        net.minecraft.nbt.CompoundTag urnSaved = urn.saveWithoutMetadata(level.registryAccess());
+        net.minecraft.nbt.CompoundTag urnSaved = urn.saveWithoutMetadata();
         KeepsakeUrnBlockEntity urnBack = new KeepsakeUrnBlockEntity(URN, level.getBlockState(URN));
-        urnBack.loadWithComponents(urnSaved, level.registryAccess());
-        check("urn.survives_restart", urnBack.saveWithoutMetadata(level.registryAccess()).equals(urnSaved) && urnBack.sealed() && urnBack.planned() == 10 && urnBack.getItem(0).getCount() == 3,
+        urnBack.load(urnSaved);
+        check("urn.survives_restart", urnBack.saveWithoutMetadata().equals(urnSaved) && urnBack.sealed() && urnBack.planned() == 10 && urnBack.getItem(0).getCount() == 3,
                 "saved " + urnSaved);
 
         KeepsakeUrnBlockEntity early = (KeepsakeUrnBlockEntity) level.getBlockEntity(URN_EARLY);
@@ -293,7 +292,7 @@ public final class RestChecks {
                 && urn.getItem(0).is(Items.DIAMOND), "sealed=" + urn.sealed() + ", slot 0 " + urn.getItem(0));
         click(level, player, URN, ItemStack.EMPTY, false);
         boolean menu = player.containerMenu instanceof net.minecraft.world.inventory.DispenserMenu;
-        var adv = level.getServer().getAdvancements().get(ResourceLocation.parse("slowlight:keepsake"));
+        var adv = level.getServer().getAdvancements().getAdvancement(new ResourceLocation("slowlight:keepsake"));
         boolean got = adv != null && player.getAdvancements().getOrStartProgress(adv).isDone();
         check("urn.opens_after_seal", menu && got, "menu=" + menu + ", keepsake advancement=" + got);
         player.closeContainer();
@@ -343,8 +342,8 @@ public final class RestChecks {
         boolean there = end != null && voidSky.holds(end, new BlockPos(1000, 100, 1000));
         check("condition.void_sky_only_in_end", !here && there, "overworld open sky=" + here + ", End void at y 100=" + there);
         for (String id : new String[] {"still_shard", "crying_obsidian", "popped_chorus_fruit"}) {
-            var recipe = server.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("slowlight", "ageing/" + id));
-            boolean voids = recipe.isPresent() && recipe.get().value() instanceof AgeingRecipe r
+            var recipe = server.getRecipeManager().byKey(new ResourceLocation("slowlight", "ageing/" + id));
+            boolean voids = recipe.isPresent() && recipe.get() instanceof AgeingRecipe r
                     && r.condition().sky() == AgeingCondition.Sky.VOID;
             check("condition.void_sky." + id, voids, "recipe slowlight:ageing/" + id + " wants the End's empty sky");
         }
@@ -386,12 +385,12 @@ public final class RestChecks {
                 {"paper", Items.PAPER, 1, AgeingCondition.Sky.OPEN},
                 {"dead_bush", Items.DEAD_BUSH, 1, AgeingCondition.Sky.COVERED}};
         for (Object[] w : want) {
-            var r = server.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("slowlight", "ageing/" + w[0]));
-            boolean ok = r.isPresent() && r.get().value() instanceof AgeingRecipe a && a.result().is((Item) w[1])
+            var r = server.getRecipeManager().byKey(new ResourceLocation("slowlight", "ageing/" + w[0]));
+            boolean ok = r.isPresent() && r.get() instanceof AgeingRecipe a && a.result().is((Item) w[1])
                     && a.result().getCount() == (int) w[2] && a.condition().sky() == w[3];
             check("touches.recipe." + w[0], ok, "slowlight:ageing/" + w[0] + " -> " + w[2] + " " + w[1] + ", sky " + w[3]);
         }
-        check("touches.sundial_recipe", server.getRecipeManager().byKey(ResourceLocation.parse("slowlight:sundial")).isPresent(),
+        check("touches.sundial_recipe", server.getRecipeManager().byKey(new ResourceLocation("slowlight:sundial")).isPresent(),
                 "crafting recipe slowlight:sundial");
 
         // the Sundial's reading over a day, under open sky and then roofed over
@@ -449,11 +448,11 @@ public final class RestChecks {
     // ---- old kiln ruin ------------------------------------------------------------------------------------------
 
     private static void ruinCheck(MinecraftServer server, ServerLevel level) {
-        ResourceLocation id = ResourceLocation.parse("slowlight:kiln_ruin");
+        ResourceLocation id = new ResourceLocation("slowlight:kiln_ruin");
         check("ruin.structure_registered", server.registryAccess().registryOrThrow(Registries.STRUCTURE).containsKey(id)
                 && server.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).containsKey(id), "structure + structure set " + id);
         var plains = server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
-        check("ruin.biomes", plains.is(TagKey.create(Registries.BIOME, ResourceLocation.parse("slowlight:has_structure/kiln_ruin"))),
+        check("ruin.biomes", plains.is(TagKey.create(Registries.BIOME, new ResourceLocation("slowlight:has_structure/kiln_ruin"))),
                 "plains in #slowlight:has_structure/kiln_ruin");
         Optional<StructureTemplate> template = level.getStructureManager().get(id);
         if (template.isEmpty()) {
@@ -466,11 +465,11 @@ public final class RestChecks {
         boolean ready = level.getBlockEntity(kilnAt) instanceof PatientKilnBlockEntity k && k.finished().is(SlowlightItems.MEAD.get())
                 && k.working().isEmpty();
         boolean gravel = level.getBlockEntity(RUIN.offset(8, 0, 2)) instanceof net.minecraft.world.level.block.entity.BrushableBlockEntity b
-                && b.saveWithoutMetadata(level.registryAccess()).getString("LootTable").equals("slowlight:archaeology/kiln_gravel");
+                && b.saveWithoutMetadata().getString("LootTable").equals("slowlight:archaeology/kiln_gravel");
         boolean pot = level.getBlockEntity(RUIN.offset(3, 1, 6)) instanceof net.minecraft.world.level.block.entity.DecoratedPotBlockEntity p
-                && p.getDecorations().front().equals(Optional.of(SlowlightItems.PATIENCE_POTTERY_SHERD.get()))
+                && p.getDecorations().front() == SlowlightItems.PATIENCE_POTTERY_SHERD.get()
                 || level.getBlockEntity(RUIN.offset(3, 1, 6)) instanceof net.minecraft.world.level.block.entity.DecoratedPotBlockEntity p2
-                && p2.getDecorations().ordered().contains(SlowlightItems.PATIENCE_POTTERY_SHERD.get());
+                && p2.getDecorations().sorted().anyMatch(i -> i == SlowlightItems.PATIENCE_POTTERY_SHERD.get());
         check("ruin.template_places", ready && gravel && pot, "kiln ready with mead=" + ready + ", dig-site gravel=" + gravel
                 + ", pot with Patience sherd=" + pot);
     }

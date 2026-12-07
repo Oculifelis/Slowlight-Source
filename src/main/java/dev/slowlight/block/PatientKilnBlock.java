@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightBlockEntities;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -13,7 +12,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -44,7 +42,6 @@ import java.util.List;
  * the polite way to ask.
  */
 public class PatientKilnBlock extends BaseEntityBlock {
-    public static final MapCodec<PatientKilnBlock> CODEC = simpleCodec(PatientKilnBlock::new);
 
     /** Shut while a batch is ageing. The model shows a sealed lid; nothing else moves. */
     public static final BooleanProperty WORKING = BlockStateProperties.LIT;
@@ -54,10 +51,6 @@ public class PatientKilnBlock extends BaseEntityBlock {
         registerDefaultState(stateDefinition.any().setValue(WORKING, false));
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<net.minecraft.world.level.block.Block, BlockState> builder) {
@@ -70,12 +63,12 @@ public class PatientKilnBlock extends BaseEntityBlock {
     private static final VoxelShape SEALED = Shapes.or(Block.box(0, 0, 0, 16, 14, 16), Block.box(3, 14, 3, 13, 16, 13));
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return state.getValue(WORKING) ? SEALED : OPEN;
     }
 
     @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
 
@@ -92,7 +85,16 @@ public class PatientKilnBlock extends BaseEntityBlock {
         return createTickerHelper(type, SlowlightBlockEntities.PATIENT_KILN.get(), PatientKilnBlockEntity::serverTick);
     }
 
+    /** 1.20.1's single click handler, split as 1.21 splits it (see {@link ItemInteractionResult}). */
     @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        ItemInteractionResult withItem = useItemOn(player.getItemInHand(hand), state, level, pos, player, hand, hit);
+        if (withItem != ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+            return withItem.result();
+        }
+        return hand == InteractionHand.MAIN_HAND ? useWithoutItem(state, level, pos, player, hit) : InteractionResult.PASS;
+    }
+
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof PatientKilnBlockEntity kiln)) {
@@ -114,12 +116,11 @@ public class PatientKilnBlock extends BaseEntityBlock {
         }
         player.setItemInHand(hand, left);
         if (!level.isClientSide) {
-            level.playSound(null, pos, SoundEvents.DECORATED_POT_INSERT, SoundSource.BLOCKS, 0.7F, 1.1F);
+            level.playSound(null, pos, SoundEvents.DECORATED_POT_PLACE, SoundSource.BLOCKS, 0.7F, 1.1F);
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide);
     }
 
-    @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof PatientKilnBlockEntity kiln)) {
             return InteractionResult.PASS;
@@ -138,13 +139,13 @@ public class PatientKilnBlock extends BaseEntityBlock {
             if (!player.getInventory().add(taken)) {
                 player.drop(taken, false);
             }
-            level.playSound(null, pos, SoundEvents.DECORATED_POT_INSERT, SoundSource.BLOCKS, 0.7F, 0.8F);
+            level.playSound(null, pos, SoundEvents.DECORATED_POT_PLACE, SoundSource.BLOCKS, 0.7F, 0.8F);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof PatientKilnBlockEntity kiln) {
             kiln.dropContents(level, pos);
         }
@@ -165,28 +166,28 @@ public class PatientKilnBlock extends BaseEntityBlock {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("block.slowlight.patient_kiln.tip").withStyle(ChatFormatting.GRAY));
-        super.appendHoverText(stack, context, tooltip, flag);
+        super.appendHoverText(stack, level, tooltip, flag);
     }
 
     @Override
-    protected boolean hasAnalogOutputSignal(BlockState state) {
+    public boolean hasAnalogOutputSignal(BlockState state) {
         return true;
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
         return level.getBlockEntity(pos) instanceof PatientKilnBlockEntity kiln ? kiln.comparatorSignal() : 0;
     }
 
     @Override
-    protected boolean useShapeForLightOcclusion(BlockState state) {
+    public boolean useShapeForLightOcclusion(BlockState state) {
         return false;
     }
 
     @Override
-    protected boolean isPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) {
+    public boolean isPathfindable(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.world.level.pathfinder.PathComputationType type) {
         return false;
     }
 }

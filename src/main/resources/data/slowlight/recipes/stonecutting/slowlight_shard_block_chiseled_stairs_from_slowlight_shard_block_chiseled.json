@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:slowlight_shard_block_chiseled"
+  },
+  "result": "slowlight:slowlight_shard_block_chiseled_stairs",
+  "count": 1
+}

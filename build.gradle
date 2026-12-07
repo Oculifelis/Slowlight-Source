@@ -1,134 +1,115 @@
 plugins {
-    id 'java-library'
-    id 'net.neoforged.moddev' version '2.0.148'
+    id 'eclipse'
     id 'idea'
+    id 'net.minecraftforge.gradle' version '[6.0.24,6.2)'
 }
 
-version = "${mod_version}+${minecraft_version}-neoforge"
+// 1.20.1 port of Slowlight (branch mc/1.20.1). Forge 47, official mappings, Java 17.
+version = "${mod_version}+${minecraft_version}-forge"
 group = mod_group_id
 
 base {
     archivesName = mod_id
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
-
-repositories {
-    mavenCentral()
-    maven {
-        name = 'JEI (BlameJared)'
-        url = 'https://maven.blamejared.com/'
-        content { includeGroup 'mezz.jei' }
-    }
-    maven {
-        name = 'Patchouli (BlameJared)'
-        url = 'https://maven.blamejared.com/'
-        content { includeGroup 'vazkii.patchouli' }
-    }
-}
-
-configurations {
-    localRuntime
-    runtimeClasspath.extendsFrom localRuntime
-}
-
-// Jade publishes to no maven this workspace has ever used, so its own jar is the dependency, taken
-// from an instance into libs/. It is compileOnly: nothing of Jade ends up in the built jar. The jar
-// is NOT committed, so when it is absent the Jade plugin is simply left out of the build and the
-// mod loses that one integration rather than failing to build at all.
-def jadeJar = file("libs/${jade_file}")
-def hasJade = jadeJar.exists()
-// -Pbare runs dev with Slowlight alone: no JEI, Patchouli, Jade, KubeJS or Aerial Hell at runtime (they still compile).
-def bare = project.hasProperty('bare')
-if (bare) {
-    logger.lifecycle("Slowlight: bare run, no optional mods at runtime.")
-}
-if (!hasJade) {
-    logger.lifecycle("Slowlight: libs/${jade_file} not found, building without the Jade integration.")
-    sourceSets.main.java.exclude '**/compat/SlowlightJadePlugin.java'
-}
-
-dependencies {
-    // Both integrations are optional and compiled against APIs only, so the mod runs with neither.
-    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
-    if (hasJade) {
-        compileOnly files(jadeJar)
-    }
-    if (!bare) {
-    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-    // The guide book is data only (patchouli_books/), so Patchouli is needed at runtime in dev to test it, never to build.
-    localRuntime "vazkii.patchouli:Patchouli:${patchouli_version}"
-    // KubeJS and Rhino, when their jars are in libs/ (taken from an instance, not committed), run in dev so the
-    // autotest can check the script route: src/autotest/kubejs/ is copied into run/kubejs/ by run_client_test.sh.
-    localRuntime fileTree('libs') { include 'kubejs-*.jar', 'rhino-*.jar', 'aerialhell-*.jar' }
-    }
-}
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 // The automated play-test: a second mod, loaded only by `runClient -Pautotest=1` (tools/run_client_test.sh).
+// Its own source set, so none of it is in the jar.
 sourceSets {
     autotest {
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
 }
+configurations {
+    autotestImplementation.extendsFrom implementation
+    autotestCompileOnly.extendsFrom compileOnly
+    autotestRuntimeOnly.extendsFrom runtimeOnly
+}
 
-neoForge {
-    version = project.neo_version
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+    copyIdeResources = true
+
     runs {
-        client {
-            client()
-            gameDirectory = project.file('run')
-        }
-        server {
-            server()
-            gameDirectory = project.file('run-server')
-            programArgument '--nogui'
-        }
         configureEach {
-            logLevel = org.slf4j.event.Level.INFO
-            jvmArgument '-Xmx2G'
-        }
-    }
-    mods {
-        "${mod_id}" {
-            sourceSet(sourceSets.main)
-        }
-        // Dev-only test mod (tools/run_client_test.sh). Its own source set, so none of it is in the jar.
-        if (project.hasProperty('autotest')) {
-            slowlight_autotest {
-                sourceSet(sourceSets.autotest)
+            property 'forge.logging.console.level', 'info'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            jvmArgs '-Xmx2G'
+            // Slowlight's one mixin (the Patience sherd), named by both its dev and its SRG method name, so it
+            // needs no refmap.
+            args '-mixin.config=slowlight.mixins.json'
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
             }
         }
+        client {
+            workingDirectory project.file('run')
+            if (project.hasProperty('autotest')) {
+                property 'slowlight.autotest', project.property('autotest').toString()
+                args '-mixin.config=slowlight_autotest.mixins.json'
+                mods {
+                    slowlight_autotest {
+                        source sourceSets.autotest
+                    }
+                }
+            }
+        }
+        server {
+            workingDirectory project.file('run-server')
+            args '--nogui'
+        }
     }
 }
 
-// The autotest mod drives the kiln, lantern, hoppers and jukebox in a fresh world, logs SLTEST lines and takes
-// screenshots for JEI and Jade. None of it goes into the jar.
-neoForge.addModdingDependenciesTo(sourceSets.autotest)
+repositories {
+    flatDir { dirs 'libs'; content { includeGroup 'local' } }
+    maven {
+        name = 'BlameJared (JEI, Patchouli)'
+        url = 'https://maven.blamejared.com/'
+        content { includeGroup 'mezz.jei'; includeGroup 'vazkii.patchouli' }
+    }
+    maven {
+        name = 'Modrinth (Jade)'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
 dependencies {
-    autotestCompileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
-    autotestCompileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
-    if (hasJade && !bare) {
-        localRuntime files(jadeJar)
-    }
-}
-if (project.hasProperty('autotest')) {
-    neoForge.runs.client {
-        systemProperty 'slowlight.autotest', project.property('autotest').toString()
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    // All integrations are optional and compiled against their APIs only, so the mod runs with none of them.
+    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}") { transitive = false }
+    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}") { transitive = false }
+    compileOnly fg.deobf("maven.modrinth:jade:${jade_version}") { transitive = false }
+    // In dev, the play-test (-Pautotest) and -PwithCompat run with JEI, Jade and Patchouli present.
+    if (project.hasProperty('autotest') || project.hasProperty('withCompat')) {
+        runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}") { transitive = false }
+        runtimeOnly fg.deobf("maven.modrinth:jade:${jade_version}") { transitive = false }
+        runtimeOnly fg.deobf("vazkii.patchouli:Patchouli:${patchouli_version}") { transitive = false }
+        // KubeJS (with Rhino and Architectury), when their jars are in libs/ (taken from an instance, not committed),
+        // so the autotest can check the script route: src/autotest/kubejs/ is copied into run/kubejs/.
+        if (file('libs/kubejs-forge-2001.6.5-build.16.jar').exists()) {
+            runtimeOnly fg.deobf('local:kubejs-forge:2001.6.5-build.16') { transitive = false }
+            runtimeOnly fg.deobf('local:rhino-forge:2001.2.3-build.10') { transitive = false }
+            runtimeOnly fg.deobf('local:architectury:9.2.14-forge') { transitive = false }
+        }
+        // Aerial Hell, when its jar is in libs/ (not committed), so the autotest checks its compat foods and icons.
+        fileTree('libs') { include 'aerialhell-*.jar' }.each { f ->
+            runtimeOnly fg.deobf("local:aerialhell:${f.name - 'aerialhell-' - '.jar'}") { transitive = false }
+        }
     }
 }
 
-var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
-            neo_version            : neo_version,
-            neo_version_range      : neo_version_range,
+            forge_version_range    : forge_version_range,
             loader_version_range   : loader_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,
@@ -138,19 +119,28 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_description        : mod_description,
     ]
     inputs.properties replaceProperties
-    expand replaceProperties
-    from "src/main/templates"
-    into "build/generated/sources/modMetadata"
+    filesMatching(['META-INF/mods.toml']) {
+        expand replaceProperties
+    }
 }
-sourceSets.main.resources.srcDir generateModMetadata
-neoForge.ideSyncTask generateModMetadata
 
-tasks.named('processResources', ProcessResources).configure {
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes([
+                'Specification-Title'   : mod_id,
+                'Specification-Vendor'  : mod_authors,
+                'Implementation-Title'  : mod_name,
+                'Implementation-Version': project.jar.archiveVersion,
+                'Implementation-Vendor' : mod_authors,
+                'MixinConfigs'          : 'slowlight.mixins.json',
+        ])
+    }
+    finalizedBy 'reobfJar'
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '1000']
 }
 
 // LGPL-3.0-or-later code: the licence texts and credits ship in the jar's META-INF

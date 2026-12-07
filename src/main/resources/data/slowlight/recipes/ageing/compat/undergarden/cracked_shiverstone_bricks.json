@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "undergarden"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "undergarden:shiverstone_bricks"
+  },
+  "result": {
+    "item": "undergarden:cracked_shiverstone_bricks",
+    "count": 1
+  },
+  "days": 3
+}

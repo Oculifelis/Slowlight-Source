@@ -2,9 +2,8 @@ package dev.slowlight.locker;
 
 import dev.slowlight.SlowlightLockers;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
@@ -26,14 +25,20 @@ import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.wrapper.InvWrapper;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * The lower half of a locker: its items, its lock and its door. Its size comes from the
  * {@code slowlight:locker_size} data map when it is placed and is saved with it, so a pack that changes the sizes
  * later never shrinks a locker that already holds things.
+ *
+ * <p>1.20.1: saved as plain NBT, and hoppers and pipes reach it through the Forge item handler capability.
  */
 public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     private LockerSize size;
@@ -42,6 +47,7 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     private boolean lockedOnClient;
     private final ChestLidController door = new ChestLidController();
     private final IItemHandler handler = new Guarded(this);
+    private LazyOptional<IItemHandler> handlerCap = LazyOptional.of(() -> handler);
     private final ContainerOpenersCounter openers = new ContainerOpenersCounter() {
         @Override
         protected void onOpen(Level level, BlockPos pos, BlockState state) {
@@ -75,7 +81,7 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     }
 
     public static LockerSize defaultSize(Block block) {
-        LockerSize data = BuiltInRegistries.BLOCK.wrapAsHolder(block).getData(SlowlightLockers.LOCKER_SIZE);
+        LockerSize data = LockerSizes.get(block);
         if (data != null) {
             return data;
         }
@@ -212,6 +218,26 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
         return handler;
     }
 
+    @Override
+    public <T> LazyOptional<T> getCapability(Capability<T> cap, @Nullable Direction side) {
+        if (cap == ForgeCapabilities.ITEM_HANDLER && !remove) {
+            return handlerCap.cast();
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        handlerCap.invalidate();
+    }
+
+    @Override
+    public void reviveCaps() {
+        super.reviveCaps();
+        handlerCap = LazyOptional.of(() -> handler);
+    }
+
     private static final class Guarded extends InvWrapper {
         private final LockerBlockEntity be;
 
@@ -234,8 +260,8 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     // --- saving ---
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    public void load(CompoundTag tag) {
+        super.load(tag);
         if (tag.contains("Columns")) {
             size = new LockerSize(Math.max(1, tag.getInt("Columns")), Math.max(1, tag.getInt("Rows")));
             if (items.size() != size.slots()) {
@@ -245,28 +271,28 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
         if (tag.contains("Items") || tag.contains("LootTable")) {
             items = NonNullList.withSize(size.slots(), ItemStack.EMPTY);
             if (!tryLoadLootTable(tag)) {
-                ContainerHelper.loadAllItems(tag, items, registries);
+                ContainerHelper.loadAllItems(tag, items);
             }
         }
-        lock = tag.contains("Lock") ? ItemStack.parseOptional(registries, tag.getCompound("Lock")) : ItemStack.EMPTY;
+        lock = tag.contains("Lock") ? ItemStack.of(tag.getCompound("Lock")) : ItemStack.EMPTY;
         lockedOnClient = tag.getBoolean("Locked");
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
         tag.putInt("Columns", size.columns());
         tag.putInt("Rows", size.rows());
         if (!trySaveLootTable(tag)) {
-            ContainerHelper.saveAllItems(tag, items, true, registries);
+            ContainerHelper.saveAllItems(tag, items, true);
         }
         if (!lock.isEmpty()) {
-            tag.put("Lock", lock.save(registries));
+            tag.put("Lock", lock.save(new CompoundTag()));
         }
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    public CompoundTag getUpdateTag() {
         CompoundTag tag = new CompoundTag();
         tag.putBoolean("Locked", !lock.isEmpty());
         return tag;
@@ -275,5 +301,11 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     @Override
     public Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @Override
+    public AABB getRenderBoundingBox() {
+        BlockPos p = worldPosition;
+        return new AABB(p.getX() - 1, p.getY(), p.getZ() - 1, p.getX() + 2, p.getY() + 2, p.getZ() + 2);
     }
 }

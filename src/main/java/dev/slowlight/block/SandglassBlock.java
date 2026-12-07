@@ -1,6 +1,6 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
+import net.minecraft.world.InteractionHand;
 import dev.slowlight.SlowlightBlockEntities;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -45,7 +45,6 @@ import java.util.List;
  * settles, the way a vanilla clock spins there, and it gives no pulse.
  */
 public class SandglassBlock extends BaseEntityBlock {
-    public static final MapCodec<SandglassBlock> CODEC = simpleCodec(SandglassBlock::new);
 
     /** Eighths of sand left in the top bulb: 7 just turned over, 0 run out. */
     public static final IntegerProperty SAND = IntegerProperty.create("sand", 0, 7);
@@ -68,10 +67,6 @@ public class SandglassBlock extends BaseEntityBlock {
                 .setValue(TURNING, false));
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -79,12 +74,12 @@ public class SandglassBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
     }
 
     @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         return state.getValue(TURNING) ? RenderShape.INVISIBLE : RenderShape.MODEL;
     }
 
@@ -101,7 +96,12 @@ public class SandglassBlock extends BaseEntityBlock {
         return createTickerHelper(type, SlowlightBlockEntities.SANDGLASS.get(), SandglassBlockEntity::serverTick);
     }
 
+    /** 1.20.1's single click handler, split as 1.21 splits it (see {@link ItemInteractionResult}). */
     @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        return hand == InteractionHand.MAIN_HAND ? useWithoutItem(state, level, pos, player, hit) : InteractionResult.PASS;
+    }
+
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof SandglassBlockEntity glass)) {
             return InteractionResult.PASS;
@@ -121,28 +121,28 @@ public class SandglassBlock extends BaseEntityBlock {
     // ---- redstone -----------------------------------------------------------------------------------------------
 
     @Override
-    protected boolean isSignalSource(BlockState state) {
+    public boolean isSignalSource(BlockState state) {
         return true;
     }
 
     @Override
-    protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+    public int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
         return state.getValue(POWERED) ? 15 : 0;
     }
 
     @Override
-    protected boolean hasAnalogOutputSignal(BlockState state) {
+    public boolean hasAnalogOutputSignal(BlockState state) {
         return true;
     }
 
     /** Sand left on top, 0 to 15: a full bulb is 15, an empty or idle one 0. */
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
         return level.getBlockEntity(pos) instanceof SandglassBlockEntity glass ? glass.comparatorSignal() : 0;
     }
 
     @Override
-    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+    public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         // The pulse ends first; the turn, scheduled from the same moment, lands a few ticks later.
         if (state.getValue(POWERED)) {
             level.setBlock(pos, state.setValue(POWERED, false), 3);
@@ -169,12 +169,12 @@ public class SandglassBlock extends BaseEntityBlock {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("block.slowlight.sandglass.tip").withStyle(ChatFormatting.GRAY));
     }
 
     @Override
-    protected boolean useShapeForLightOcclusion(BlockState state) {
+    public boolean useShapeForLightOcclusion(BlockState state) {
         return true;
     }
 }

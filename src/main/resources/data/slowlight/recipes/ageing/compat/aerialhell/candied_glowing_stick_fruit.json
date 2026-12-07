@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "aerialhell"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "aerialhell:glowing_stick_fruit"
+  },
+  "result": {
+    "item": "slowlight:candied_glowing_stick_fruit",
+    "count": 1
+  },
+  "days": 3
+}

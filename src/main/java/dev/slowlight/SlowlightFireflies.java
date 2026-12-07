@@ -14,9 +14,8 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.registries.DeferredBlock;
-import net.neoforged.neoforge.registries.DeferredItem;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.registries.RegistryObject;
 
 /**
  * Colorfly compat: Gloamwood Firefly Lanterns around a greenfly or bluefly bottle, and Firefly Mead. Both lanterns sit in
@@ -27,20 +26,22 @@ import net.neoforged.neoforge.registries.DeferredItem;
 public final class SlowlightFireflies {
     public static final String COLORFLY = "color";
 
-    public static final DeferredBlock<Block> GREENFLY_LANTERN = lantern("greenfly_gloamwood_lantern", MapColor.COLOR_LIGHT_GREEN);
-    public static final DeferredBlock<Block> BLUEFLY_LANTERN = lantern("bluefly_gloamwood_lantern", MapColor.COLOR_LIGHT_BLUE);
-    public static final DeferredItem<BlockItem> GREENFLY_LANTERN_ITEM = SlowlightItems.ITEMS.registerSimpleBlockItem(GREENFLY_LANTERN);
-    public static final DeferredItem<BlockItem> BLUEFLY_LANTERN_ITEM = SlowlightItems.ITEMS.registerSimpleBlockItem(BLUEFLY_LANTERN);
+    public static final RegistryObject<Block> GREENFLY_LANTERN = lantern("greenfly_gloamwood_lantern", MapColor.COLOR_LIGHT_GREEN);
+    public static final RegistryObject<Block> BLUEFLY_LANTERN = lantern("bluefly_gloamwood_lantern", MapColor.COLOR_LIGHT_BLUE);
+    public static final RegistryObject<BlockItem> GREENFLY_LANTERN_ITEM = SlowlightItems.ITEMS.register("greenfly_gloamwood_lantern",
+            () -> new BlockItem(GREENFLY_LANTERN.get(), new Item.Properties()));
+    public static final RegistryObject<BlockItem> BLUEFLY_LANTERN_ITEM = SlowlightItems.ITEMS.register("bluefly_gloamwood_lantern",
+            () -> new BlockItem(BLUEFLY_LANTERN.get(), new Item.Properties()));
 
     /** Mead aged a few nights beside a Colorfly bottle: Night Vision for three minutes and a short glow. */
-    public static final DeferredItem<Item> FIREFLY_MEAD = SlowlightItems.ITEMS.register("firefly_mead",
+    public static final RegistryObject<Item> FIREFLY_MEAD = SlowlightItems.ITEMS.register("firefly_mead",
             () -> new MeadItem(new Item.Properties().stacksTo(16).food(new FoodProperties.Builder()
-                    .nutrition(6).saturationModifier(0.6F).alwaysEdible()
+                    .nutrition(6).saturationMod(0.6F).alwaysEat()
                     .effect(() -> new MobEffectInstance(MobEffects.NIGHT_VISION, 180 * 20), 1.0F)
                     .effect(() -> new MobEffectInstance(MobEffects.GLOWING, 30 * 20), 1.0F)
                     .build())));
 
-    private static DeferredBlock<Block> lantern(String name, MapColor color) {
+    private static RegistryObject<Block> lantern(String name, MapColor color) {
         return SlowlightBlocks.BLOCKS.register(name, () -> new LanternBlock(BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(1.5F)

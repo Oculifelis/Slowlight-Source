@@ -1,7 +1,0 @@
-{
-  "type": "slowlight:ageing",
-  "ingredient": { "item": "minecraft:ink_sac" },
-  "result": { "id": "minecraft:glow_ink_sac", "count": 1 },
-  "days": 2,
-  "condition": { "sky": "open", "time": "night" }
-}

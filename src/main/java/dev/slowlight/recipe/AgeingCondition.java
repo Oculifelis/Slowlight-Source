@@ -2,7 +2,6 @@ package dev.slowlight.recipe;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,8 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.Level;
@@ -55,8 +53,21 @@ public record AgeingCondition(Sky sky, Weather weather, Time time, Moon moon, Cl
             ResourceLocation.CODEC.optionalFieldOf("dimension").forGetter(AgeingCondition::dimension)
     ).apply(instance, AgeingCondition::new));
 
-    /** Sent as the JSON form: seven fields is past what a composite stream codec takes, and recipes sync once. */
-    public static final StreamCodec<ByteBuf, AgeingCondition> STREAM_CODEC = ByteBufCodecs.fromCodec(CODEC);
+    public void toNetwork(FriendlyByteBuf buf) {
+        buf.writeVarInt(sky.ordinal());
+        buf.writeVarInt(weather.ordinal());
+        buf.writeVarInt(time.ordinal());
+        buf.writeVarInt(moon.ordinal());
+        buf.writeVarInt(climate.ordinal());
+        buf.writeVarInt(light.ordinal());
+        buf.writeOptional(dimension, FriendlyByteBuf::writeResourceLocation);
+    }
+
+    public static AgeingCondition fromNetwork(FriendlyByteBuf buf) {
+        return new AgeingCondition(Sky.values()[buf.readVarInt()], Weather.values()[buf.readVarInt()],
+                Time.values()[buf.readVarInt()], Moon.values()[buf.readVarInt()], Climate.values()[buf.readVarInt()],
+                Light.values()[buf.readVarInt()], buf.readOptional(FriendlyByteBuf::readResourceLocation));
+    }
 
     public boolean isAny() {
         return sky == Sky.ANY && weather == Weather.ANY && time == Time.ANY && moon == Moon.ANY
@@ -120,7 +131,7 @@ public record AgeingCondition(Sky sky, Weather weather, Time time, Moon moon, Cl
 
     /** Blocks that stand in for the night when hung just above a kiln (one or two blocks up), such as firefly lanterns. */
     public static final TagKey<Block> NIGHT_LIGHTS = TagKey.create(Registries.BLOCK,
-            ResourceLocation.fromNamespaceAndPath("slowlight", "night_lights"));
+            new ResourceLocation("slowlight", "night_lights"));
 
     /** A block in #slowlight:night_lights one or two blocks above the kiln: night-only recipes age through the day. */
     public static boolean nightLit(Level level, BlockPos pos) {

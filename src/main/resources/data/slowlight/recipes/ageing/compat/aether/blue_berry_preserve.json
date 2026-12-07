@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "aether"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "aether:blue_berry"
+  },
+  "result": {
+    "item": "slowlight:blue_berry_preserve",
+    "count": 1
+  },
+  "days": 4
+}

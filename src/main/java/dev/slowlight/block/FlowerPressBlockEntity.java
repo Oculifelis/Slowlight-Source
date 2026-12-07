@@ -4,7 +4,6 @@ import dev.slowlight.SlowlightCrafts;
 import dev.slowlight.recipe.AgeingRecipe;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -101,7 +100,7 @@ public class FlowerPressBlockEntity extends BlockEntity implements WorldlyContai
             return;
         }
         if (level.getGameTime() - press.since >= (long) DAYS * AgeingRecipe.TICKS_PER_DAY) {
-            press.held = SlowlightCrafts.pressed(press.held.getItemHolder());
+            press.held = SlowlightCrafts.pressed(press.held.getItem());
             press.since = UNSET;
             press.changed(true);
             level.playSound(null, pos, SoundEvents.BOOK_PAGE_TURN, SoundSource.BLOCKS, 1.0F, 1.0F);
@@ -191,18 +190,45 @@ public class FlowerPressBlockEntity extends BlockEntity implements WorldlyContai
     // ---- saving -------------------------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
         if (!held.isEmpty()) {
-            tag.put("Held", held.save(registries));
+            tag.put("Held", held.save(new CompoundTag()));
         }
         tag.putLong("Since", since);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        held = tag.contains("Held") ? ItemStack.parseOptional(registries, tag.getCompound("Held")) : ItemStack.EMPTY;
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        held = tag.contains("Held") ? ItemStack.of(tag.getCompound("Held")) : ItemStack.EMPTY;
         since = tag.contains("Since") ? tag.getLong("Since") : UNSET;
+    }
+
+    // ---- capabilities -------------------------------------------------------------------------------------------
+
+    // 1.21.1 registers these in RegisterCapabilitiesEvent; on 1.20.1 the block entity hands them out. A Create funnel
+    // sees the press's sides as a hopper does; no side, the plain one-slot inventory.
+    private net.minecraftforge.common.util.LazyOptional<net.minecraftforge.items.IItemHandler> whole =
+            net.minecraftforge.common.util.LazyOptional.of(() -> new net.minecraftforge.items.wrapper.InvWrapper(this));
+    private final net.minecraftforge.common.util.LazyOptional<? extends net.minecraftforge.items.IItemHandler>[] sided =
+            net.minecraftforge.items.wrapper.SidedInvWrapper.create(this, Direction.values());
+
+    @Override
+    public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(net.minecraftforge.common.capabilities.Capability<T> cap,
+                                                                           @org.jetbrains.annotations.Nullable Direction side) {
+        if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER && !remove) {
+            return side == null ? whole.cast() : sided[side.ordinal()].cast();
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        whole.invalidate();
+        for (var c : sided) {
+            c.invalidate();
+        }
     }
 }

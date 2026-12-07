@@ -1,0 +1,11 @@
+{
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "minecraft:torchflower_seeds"
+  },
+  "result": {
+    "item": "minecraft:torchflower",
+    "count": 1
+  },
+  "days": 2
+}

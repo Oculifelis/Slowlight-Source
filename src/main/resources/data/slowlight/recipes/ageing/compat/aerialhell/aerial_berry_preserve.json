@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "aerialhell"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "aerialhell:aerial_berry"
+  },
+  "result": {
+    "item": "slowlight:aerial_berry_preserve",
+    "count": 1
+  },
+  "days": 4
+}

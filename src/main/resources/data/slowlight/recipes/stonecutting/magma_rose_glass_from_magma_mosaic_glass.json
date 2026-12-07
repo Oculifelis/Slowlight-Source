@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:magma_mosaic_glass"
+  },
+  "result": "slowlight:magma_rose_glass",
+  "count": 1
+}

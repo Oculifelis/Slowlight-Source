@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.Gloamwood;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -14,19 +13,14 @@ import net.minecraft.world.level.block.state.BlockState;
  * meal hurries it as it does any sapling.
  */
 public class GloamwoodSaplingBlock extends SaplingBlock {
-    public static final MapCodec<GloamwoodSaplingBlock> CODEC = simpleCodec(GloamwoodSaplingBlock::new);
 
     public GloamwoodSaplingBlock(Properties properties) {
         super(Gloamwood.GROWER, properties);
     }
 
-    @Override
-    public MapCodec<? extends SaplingBlock> codec() {
-        return CODEC;
-    }
 
     @Override
-    protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+    public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (!level.isAreaLoaded(pos, 1) || !DuskbloomCropBlock.isNight(level)) {
             return;
         }

@@ -1,0 +1,16 @@
+{
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "minecraft:sand"
+  },
+  "result": {
+    "item": "minecraft:suspicious_sand",
+    "count": 1,
+    "nbt": {
+      "BlockEntityTag": {
+        "LootTable": "slowlight:archaeology/kiln_sand"
+      }
+    }
+  },
+  "days": 7
+}

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "group": "wooden_button",
+  "ingredients": [
+    {
+      "item": "slowlight:gloamwood_planks"
+    }
+  ],
+  "result": {
+    "item": "slowlight:gloamwood_button",
+    "count": 1
+  }
+}

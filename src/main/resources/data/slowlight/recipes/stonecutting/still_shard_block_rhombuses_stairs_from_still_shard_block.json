@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:still_shard_block"
+  },
+  "result": "slowlight:still_shard_block_rhombuses_stairs",
+  "count": 1
+}

@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightCrafts;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -14,7 +13,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -49,7 +47,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * any candle (it is in #minecraft:candles); an empty hand puts it out, or asks how much is left.
  */
 public class SlowCandleBlock extends BaseEntityBlock implements SimpleWaterloggedBlock {
-    public static final MapCodec<SlowCandleBlock> CODEC = simpleCodec(SlowCandleBlock::new);
     public static final int STAGES = 4;
     public static final IntegerProperty STAGE = IntegerProperty.create("stage", 1, STAGES);
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
@@ -76,11 +73,6 @@ public class SlowCandleBlock extends BaseEntityBlock implements SimpleWaterlogge
     }
 
     @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
-
-    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(STAGE, LIT, WATERLOGGED);
     }
@@ -91,12 +83,12 @@ public class SlowCandleBlock extends BaseEntityBlock implements SimpleWaterlogge
     }
 
     @Override
-    protected FluidState getFluidState(BlockState state) {
+    public FluidState getFluidState(BlockState state) {
         return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction dir, BlockState neighbor, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+    public BlockState updateShape(BlockState state, Direction dir, BlockState neighbor, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
         if (state.getValue(WATERLOGGED)) {
             level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
         }
@@ -116,17 +108,17 @@ public class SlowCandleBlock extends BaseEntityBlock implements SimpleWaterlogge
     }
 
     @Override
-    protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+    public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
         return Block.canSupportCenter(level, pos.below(), Direction.UP);
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPES[state.getValue(STAGE)];
     }
 
     @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
 
@@ -140,18 +132,17 @@ public class SlowCandleBlock extends BaseEntityBlock implements SimpleWaterlogge
         return level.isClientSide ? null : createTickerHelper(type, SlowlightCrafts.SLOW_CANDLE_BE.get(), SlowCandleBlockEntity::serverTick);
     }
 
-    /** Unlit, an item in hand gets its own turn first, so flint and steel or a fire charge lights it as it would any
-     * candle (the empty-hand use below would show the status instead). */
+    /** 1.20.1's single click handler. Unlit, an item in hand gets its own turn (PASS lets flint and steel or a fire
+     * charge light it, as on 1.21.1); otherwise the main hand gets 1.21's useWithoutItem half. */
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
-                                              InteractionHand hand, BlockHitResult hit) {
-        if (!stack.isEmpty() && !state.getValue(LIT)) {
-            return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!player.getItemInHand(hand).isEmpty() && !state.getValue(LIT)) {
+            return InteractionResult.PASS;
         }
-        return super.useItemOn(stack, state, level, pos, player, hand, hit);
+        return hand == InteractionHand.MAIN_HAND
+                ? useWithoutItem(state, level, pos, player, hit) : InteractionResult.PASS;
     }
 
-    @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
@@ -178,7 +169,7 @@ public class SlowCandleBlock extends BaseEntityBlock implements SimpleWaterlogge
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("block.slowlight.slow_candle.tip").withStyle(ChatFormatting.GRAY));
     }
 }

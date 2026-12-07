@@ -13,7 +13,7 @@ public class AutotestJeiPlugin implements IModPlugin {
 
     @Override
     public ResourceLocation getPluginUid() {
-        return ResourceLocation.fromNamespaceAndPath("slowlight_autotest", "jei");
+        return new ResourceLocation("slowlight_autotest", "jei");
     }
 
     @Override

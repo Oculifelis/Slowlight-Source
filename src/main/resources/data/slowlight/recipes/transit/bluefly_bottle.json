@@ -1,0 +1,8 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "color" } ],
+  "type": "slowlight:transit",
+  "ingredient": { "item": "minecraft:glass_bottle" },
+  "result": { "item": "color:bluefly_bottle", "count": 1 },
+  "from": "any",
+  "to": "minecraft:the_end"
+}

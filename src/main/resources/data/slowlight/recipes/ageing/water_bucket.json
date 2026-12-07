@@ -1,0 +1,14 @@
+{
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "minecraft:bucket"
+  },
+  "result": {
+    "item": "minecraft:water_bucket",
+    "count": 1
+  },
+  "days": 2,
+  "condition": {
+    "weather": "rain"
+  }
+}

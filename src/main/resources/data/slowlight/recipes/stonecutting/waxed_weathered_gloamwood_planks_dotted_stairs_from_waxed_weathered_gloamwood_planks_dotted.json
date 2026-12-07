@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:waxed_weathered_gloamwood_planks_dotted"
+  },
+  "result": "slowlight:waxed_weathered_gloamwood_planks_dotted_stairs",
+  "count": 1
+}

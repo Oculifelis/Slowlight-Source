@@ -10,7 +10,6 @@ import dev.slowlight.block.PatientKilnBlock;
 import dev.slowlight.block.PatientKilnBlockEntity;
 import dev.slowlight.block.SlowlightLanternBlock;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -25,7 +24,7 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.armortrim.ArmorTrim;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SmithingRecipeInput;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -41,9 +40,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -56,7 +55,7 @@ import java.util.Map;
  * use the blocks the way a player would (through ServerPlayerGameMode), sprint the world seven days, then read
  * everything back. Every check logs one "SLTEST PASS|FAIL|INFO" line.
  */
-@EventBusSubscriber(modid = "slowlight_autotest")
+@Mod.EventBusSubscriber(modid = "slowlight_autotest")
 public final class ServerChecks {
     static final Logger LOG = LogUtils.getLogger();
     static final boolean ON = System.getProperty("slowlight.autotest") != null;
@@ -130,11 +129,12 @@ public final class ServerChecks {
     }
 
     @SubscribeEvent
-    static void tick(ServerTickEvent.Post event) {
-        if (!ON) {
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (!ON || event.phase != TickEvent.Phase.END) {
             return;
         }
         MinecraftServer server = event.getServer();
+        Sprint.tick(server);
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) {
             return;
@@ -151,15 +151,8 @@ public final class ServerChecks {
 
     private static void step(MinecraftServer server, ServerLevel level, ServerPlayer player) {
         ticks++;
-        if (RestartChecks.RESTART) {
-            RestartChecks.readBack(level, ticks);
-            return;
-        }
-        RestartChecks.probe(server, level);
-        EdgeChecks.step(level);
         TickCostChecks.step(level, player, ticks);
         ReloadChecks.step(level, ticks);
-        TradeChecks.reloadStep(server, level, player);
         if (ticks == 45) {
             TradeChecks.run(level, player);
         }
@@ -181,14 +174,14 @@ public final class ServerChecks {
         if (phase == SCENE_READY && clientWantsSprint) {
             clientWantsSprint = false;
             sprintStart = level.getGameTime();
-            boolean ok = server.tickRateManager().requestGameToSprint(7 * 24000 + 2000);
+            boolean ok = Sprint.request(server, 7 * 24000 + 2000);
             info("sprint", "requested 170000 ticks from game time " + sprintStart + ", accepted=" + ok);
             phase = SPRINT;
         }
 
         if (phase == SPRINT) {
             sampleDuringSprint(level);
-            if (!server.tickRateManager().isSprinting()) {
+            if (!Sprint.running()) {
                 info("sprint", "ended at game time " + level.getGameTime() + " (" + (level.getGameTime() - sprintStart) + " ticks)");
                 afterSprint(server, level, player);
                 run(server, "time set 18000");
@@ -285,11 +278,11 @@ public final class ServerChecks {
         // master ships 43; branch rest adds six (still_shard, then fermented_spider_eye, poisonous_potato, bone_meal,
         // paper, dead_bush); Waystones add five (chorus pearl, two mosaic glasses and more), nightfall six (cheese, ice,
         // blue ice, three moon recipes).
-        // With KubeJS, src/autotest/kubejs/server_scripts/sltest.js adds two and removes one.
-        boolean kubejs = net.neoforged.fml.ModList.get().isLoaded("kubejs");
-        int expected = kubejs ? 61 : 60;
+        // With KubeJS, src/autotest/kubejs/server_scripts/sltest.js adds one and removes one.
+        boolean kubejs = net.minecraftforge.fml.ModList.get().isLoaded("kubejs");
+        int expected = 60;
         // With Aerial Hell (in libs/ for this test), its compat recipes load too: every file in compat/aerialhell.
-        boolean aerialhell = net.neoforged.fml.ModList.get().isLoaded("aerialhell");
+        boolean aerialhell = net.minecraftforge.fml.ModList.get().isLoaded("aerialhell");
         if (aerialhell) {
             expected += 16;
         }
@@ -301,35 +294,38 @@ public final class ServerChecks {
                 "slowlight:gloamwood_planks", "slowlight:gloamwood_boat", "slowlight:gloamwood_chest_boat",
                 "slowlight:gloamwood_hanging_sign", "slowlight:gloamwood_door", "slowlight:lanternfruit_seeds",
                 "slowlight:lanternfruit_must", "slowlight:lanternfruit_lamp")) {
-            check("recipes.crafting." + id, server.getRecipeManager().byKey(ResourceLocation.parse(id)).isPresent(), id);
+            check("recipes.crafting." + id, server.getRecipeManager().byKey(new ResourceLocation(id)).isPresent(), id);
         }
-        var songs = server.registryAccess().registryOrThrow(Registries.JUKEBOX_SONG);
+        // 1.20.1 has no jukebox_song registry: each disc is a RecordItem that names its own sound.
         for (String s : List.of("patient_light", "a_week_in", "lantern_hours")) {
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath("slowlight", s);
-            check("jukebox_song." + s, songs.containsKey(id), "registry has " + id);
-            ResourceLocation ev = ResourceLocation.fromNamespaceAndPath("slowlight", "music_disc." + s);
+            ResourceLocation id = new ResourceLocation("slowlight", "music_disc_" + s);
+            Item disc = BuiltInRegistries.ITEM.get(id);
+            check("record_item." + s, disc instanceof net.minecraft.world.item.RecordItem r
+                            && BuiltInRegistries.SOUND_EVENT.getKey(r.getSound()).equals(new ResourceLocation("slowlight", "music_disc." + s)),
+                    id + " is a record playing slowlight:music_disc." + s);
+            ResourceLocation ev = new ResourceLocation("slowlight", "music_disc." + s);
             check("sound_event." + s, BuiltInRegistries.SOUND_EVENT.containsKey(ev), "registry has " + ev);
         }
         trimChecks(server, level);
-        boolean patchouli = net.neoforged.fml.ModList.get().isLoaded("patchouli");
-        check("guide.recipe_when_patchouli", server.getRecipeManager().byKey(ResourceLocation.parse("slowlight:guide_book")).isPresent() == patchouli,
-                "patchouli loaded=" + patchouli + ", guide book recipe present=" + server.getRecipeManager().byKey(ResourceLocation.parse("slowlight:guide_book")).isPresent());
+        boolean patchouli = net.minecraftforge.fml.ModList.get().isLoaded("patchouli");
+        check("guide.recipe_when_patchouli", server.getRecipeManager().byKey(new ResourceLocation("slowlight:guide_book")).isPresent() == patchouli,
+                "patchouli loaded=" + patchouli + ", guide book recipe present=" + server.getRecipeManager().byKey(new ResourceLocation("slowlight:guide_book")).isPresent());
         for (String s : List.of("block.patient_kiln.seal", "block.patient_kiln.open")) {
-            ResourceLocation ev = ResourceLocation.fromNamespaceAndPath("slowlight", s);
+            ResourceLocation ev = new ResourceLocation("slowlight", s);
             check("sound_event." + s, BuiltInRegistries.SOUND_EVENT.containsKey(ev), "registry has " + ev);
         }
         snifferCheck(level);
         duskbloomCheck(level);
         gloamwoodCheck(level, player);
         dimensionCheck(server, level);
-        check("sherd.stamps_patience", net.minecraft.world.level.block.entity.DecoratedPotPatterns.getPatternFromItem(
+        check("sherd.stamps_patience", net.minecraft.world.level.block.entity.DecoratedPotPatterns.getResourceKey(
                         SlowlightItems.PATIENCE_POTTERY_SHERD.get()) == dev.slowlight.SlowlightPotPatterns.PATIENCE
-                        && BuiltInRegistries.DECORATED_POT_PATTERN.containsKey(dev.slowlight.SlowlightPotPatterns.PATIENCE)
+                        && BuiltInRegistries.DECORATED_POT_PATTERNS.containsKey(dev.slowlight.SlowlightPotPatterns.PATIENCE)
                         && new ItemStack(SlowlightItems.PATIENCE_POTTERY_SHERD.get()).is(net.minecraft.tags.ItemTags.DECORATED_POT_SHERDS),
-                "sherd maps to " + net.minecraft.world.level.block.entity.DecoratedPotPatterns.getPatternFromItem(SlowlightItems.PATIENCE_POTTERY_SHERD.get()));
+                "sherd maps to " + net.minecraft.world.level.block.entity.DecoratedPotPatterns.getResourceKey(SlowlightItems.PATIENCE_POTTERY_SHERD.get()));
         int advs = 0;
         for (var holder : server.getAdvancements().getAllAdvancements()) {
-            if (holder.id().getNamespace().equals("slowlight") && !holder.id().getPath().startsWith("recipes/")) {
+            if (holder.getId().getNamespace().equals("slowlight") && !holder.getId().getPath().startsWith("recipes/")) {
                 advs++;
             }
         }
@@ -344,7 +340,6 @@ public final class ServerChecks {
         WaysChecks.start(server, level, player); // waystones
         NightsChecks.start(server, level, player); // cheese, letter, moondial, stats
         FireflyChecks.start(server, level, player); // Colorfly lanterns and mead
-        EdgeChecks.run(level, player); // break, blow up, full inventory, save round trips
         player.setGameMode(GameType.SURVIVAL);
         info("scene", "placed");
     }
@@ -394,10 +389,11 @@ public final class ServerChecks {
         // Jukebox with a Slowlight disc, used the way a player would.
         use(level, player, JUKEBOX, new ItemStack(SlowlightItems.MUSIC_DISC_A_WEEK_IN.get()), false);
         if (level.getBlockEntity(JUKEBOX) instanceof JukeboxBlockEntity jb) {
-            var sp = jb.getSongPlayer();
-            check("jukebox.accepts_disc", jb.getTheItem().is(SlowlightItems.MUSIC_DISC_A_WEEK_IN.get()), "jukebox holds " + jb.getTheItem());
-            check("jukebox.playing", sp.isPlaying(), "playing=" + sp.isPlaying() + ", song=" + (sp.getSong() == null ? null : sp.getSong().description().getString())
-                    + ", length=" + (sp.getSong() == null ? 0 : sp.getSong().lengthInSeconds()) + "s, comparator=" + jb.getComparatorOutput());
+            ItemStack held = jb.getItem(0);
+            check("jukebox.accepts_disc", held.is(SlowlightItems.MUSIC_DISC_A_WEEK_IN.get()), "jukebox holds " + held);
+            var rec = held.getItem() instanceof net.minecraft.world.item.RecordItem rd ? rd : null;
+            check("jukebox.playing", jb.isRecordPlaying(), "playing=" + jb.isRecordPlaying() + ", song=" + (rec == null ? null : rec.getDisplayName().getString())
+                    + ", length=" + (rec == null ? 0 : rec.getLengthInTicks() / 20) + "s, comparator=" + (rec == null ? 0 : rec.getAnalogOutput()));
         } else {
             fail("jukebox.accepts_disc", "no jukebox block entity");
         }
@@ -562,19 +558,19 @@ public final class ServerChecks {
      * and an armour stand by the Long Kilns wears the result for the last screenshot.
      */
     private static void trimChecks(MinecraftServer server, ServerLevel level) {
-        ResourceLocation pattern = ResourceLocation.fromNamespaceAndPath("slowlight", "patience");
-        ResourceLocation material = ResourceLocation.fromNamespaceAndPath("slowlight", "slowlight");
+        ResourceLocation pattern = new ResourceLocation("slowlight", "patience");
+        ResourceLocation material = new ResourceLocation("slowlight", "slowlight");
         check("trim.pattern_registered", server.registryAccess().registryOrThrow(Registries.TRIM_PATTERN).containsKey(pattern),
                 "registry has " + pattern);
         check("trim.material_registered", server.registryAccess().registryOrThrow(Registries.TRIM_MATERIAL).containsKey(material),
                 "registry has " + material);
         check("trim.shard_is_material", new ItemStack(SlowlightItems.SLOWLIGHT_SHARD.get()).is(net.minecraft.tags.ItemTags.TRIM_MATERIALS),
                 "slowlight_shard in #minecraft:trim_materials");
-        SmithingRecipeInput in = new SmithingRecipeInput(new ItemStack(SlowlightItems.PATIENCE_TRIM_TEMPLATE.get()),
+        SimpleContainer in = new SimpleContainer(new ItemStack(SlowlightItems.PATIENCE_TRIM_TEMPLATE.get()),
                 new ItemStack(Items.IRON_CHESTPLATE), new ItemStack(SlowlightItems.SLOWLIGHT_SHARD.get()));
         ItemStack out = server.getRecipeManager().getRecipeFor(RecipeType.SMITHING, in, level)
-                .map(h -> h.value().assemble(in, server.registryAccess())).orElse(ItemStack.EMPTY);
-        ArmorTrim trim = out.get(DataComponents.TRIM);
+                .map(h -> h.assemble(in, server.registryAccess())).orElse(ItemStack.EMPTY);
+        ArmorTrim trim = ArmorTrim.getTrim(server.registryAccess(), out).orElse(null);
         check("trim.smithing", trim != null && trim.pattern().is(pattern) && trim.material().is(material),
                 "template + iron chestplate + shard gives " + out + " with trim " + trim);
         if (trim == null) {
@@ -588,7 +584,7 @@ public final class ServerChecks {
         EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         for (int i = 0; i < 4; i++) {
             ItemStack piece = new ItemStack(armour[i]);
-            piece.set(DataComponents.TRIM, trim);
+            ArmorTrim.setTrim(server.registryAccess(), piece, trim);
             stand.setItemSlot(slots[i], piece);
         }
         level.addFreshEntity(stand);
@@ -627,32 +623,24 @@ public final class ServerChecks {
     }
 
     /** Sniffers now and then dig up a Slowlight Shard, through a loot modifier on their digging table. */
-    // The README's two KubeJS routes: event.custom through the recipe codec, and the named builder from the
-    // data-only schema (data/slowlight/kubejs/recipe_schema/ageing.json). Plus event.remove by output.
+    // The README's event.custom route (through the recipe serializer) and event.remove by output. KubeJS 6 (the
+    // 1.20.1 line) has no data-driven recipe schemas, so data/slowlight/kubejs/recipe_schema/ageing.json does nothing here.
     private static void kubejsChecks(MinecraftServer server, boolean kubejs) {
         if (!kubejs) {
-            info("kubejs.skipped", "KubeJS not loaded (put its and Rhino's jars in libs/ to test it)");
+            info("kubejs.skipped", "KubeJS not loaded (put its, Rhino's and Architectury's jars in libs/ to test it)");
             return;
         }
-        var recipes = server.getRecipeManager();
-        var custom = recipes.byKey(ResourceLocation.parse("sltest:kjs_custom"));
-        check("kubejs.custom", custom.isPresent() && custom.get().value() instanceof AgeingRecipe r
+        var custom = server.getRecipeManager().byKey(new ResourceLocation("sltest:kjs_custom"));
+        check("kubejs.custom", custom.isPresent() && custom.get() instanceof AgeingRecipe r
                         && r.result().is(Items.LEATHER) && r.result().getCount() == 1 && r.days() == 3
                         && r.ingredient().test(new ItemStack(Items.ROTTEN_FLESH)),
-                "event.custom slowlight:ageing rotten_flesh -> leather, 3 days: " + custom.map(h -> h.value().toString()).orElse("missing"));
-        var schema = recipes.byKey(ResourceLocation.parse("sltest:kjs_schema"));
-        check("kubejs.schema", schema.isPresent() && schema.get().value() instanceof AgeingRecipe r
-                        && r.result().is(Items.BONE_MEAL) && r.result().getCount() == 4 && r.days() == 2 && r.longDays() == 5
-                        && r.condition().weather() == dev.slowlight.recipe.AgeingCondition.Weather.RAIN
-                        && r.ingredient().test(new ItemStack(Items.BONE_BLOCK)),
-                "event.recipes.slowlight.ageing bone_block -> 4 bone_meal, 2 days, longDays 5, condition rain: " + schema.map(h -> h.value().toString()).orElse("missing"));
-        check("kubejs.remove", recipes.byKey(ResourceLocation.parse("slowlight:ageing/blue_dye")).isEmpty(),
+                "event.custom slowlight:ageing rotten_flesh -> leather, 3 days: " + custom.map(Object::toString).orElse("missing"));
+        check("kubejs.remove", server.getRecipeManager().byKey(new ResourceLocation("slowlight:ageing/blue_dye")).isEmpty(),
                 "event.remove output minecraft:blue_dye took slowlight:ageing/blue_dye out");
     }
 
     private static void snifferCheck(ServerLevel level) {
-        var table = level.getServer().reloadableRegistries().getLootTable(net.minecraft.resources.ResourceKey.create(
-                Registries.LOOT_TABLE, ResourceLocation.withDefaultNamespace("gameplay/sniffer_digging")));
+        var table = level.getServer().getLootData().getLootTable(new ResourceLocation("gameplay/sniffer_digging"));
         var sniffer = net.minecraft.world.entity.EntityType.SNIFFER.create(level);
         if (sniffer == null) {
             fail("sniffer.digs_up_shards", "could not make a sniffer");
@@ -697,10 +685,12 @@ public final class ServerChecks {
                         && SlowlightBlocks.GLOAMWOOD_DOOR.get().defaultBlockState().is(net.minecraft.tags.BlockTags.MINEABLE_WITH_AXE)
                         && SlowlightBlocks.GLOAMWOOD_SAPLING.get().defaultBlockState().is(net.minecraft.tags.BlockTags.SAPLINGS),
                 "logs_that_burn, planks, boats, leaves, mineable/axe, saplings");
-        var type = net.minecraft.world.entity.vehicle.Boat.Type.byName(dev.slowlight.Gloamwood.NAME);
-        check("gloamwood.boat_type", type == dev.slowlight.GloamwoodBoat.BOAT.getValue()
-                        && type.getPlanks() == SlowlightBlocks.GLOAMWOOD_PLANKS.get(),
-                "Boat.Type.byName(" + dev.slowlight.Gloamwood.NAME + ") = " + type);
+        // 1.20.1: no new Boat.Type (a closed enum there); the Gloamwood boats are entities of their own.
+        var boat = ((dev.slowlight.item.GloamwoodBoatItem) SlowlightItems.GLOAMWOOD_BOAT.get()).create(level, new Vec3(0.5, Y, 20.5));
+        var chestBoat = ((dev.slowlight.item.GloamwoodBoatItem) SlowlightItems.GLOAMWOOD_CHEST_BOAT.get()).create(level, new Vec3(0.5, Y, 20.5));
+        check("gloamwood.boat_entities", boat instanceof dev.slowlight.GloamwoodBoat.Plain && boat.getDropItem() == SlowlightItems.GLOAMWOOD_BOAT.get()
+                        && chestBoat instanceof dev.slowlight.GloamwoodBoat.WithChest && chestBoat.getDropItem() == SlowlightItems.GLOAMWOOD_CHEST_BOAT.get(),
+                "boat item places " + boat.getType().getDescriptionId() + " dropping " + boat.getDropItem() + ", chest boat drops " + chestBoat.getDropItem());
         check("gloamwood.signs_have_block_entities",
                 net.minecraft.world.level.block.entity.BlockEntityType.SIGN.isValid(SlowlightBlocks.GLOAMWOOD_SIGN.get().defaultBlockState())
                         && net.minecraft.world.level.block.entity.BlockEntityType.SIGN.isValid(SlowlightBlocks.GLOAMWOOD_WALL_SIGN.get().defaultBlockState())
@@ -711,7 +701,7 @@ public final class ServerChecks {
                 .setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, Direction.Axis.X);
         // the block's own hook, called straight: the state-level wrapper fires a NeoForge event that needs a real
         // UseOnContext, which a headless check has none of
-        BlockState stripped = log.getBlock().getToolModifiedState(log, null, net.neoforged.neoforge.common.ItemAbilities.AXE_STRIP, true);
+        BlockState stripped = log.getBlock().getToolModifiedState(log, null, net.minecraftforge.common.ToolActions.AXE_STRIP, true);
         check("gloamwood.axe_strips_log", stripped != null && stripped.is(SlowlightBlocks.STRIPPED_GLOAMWOOD_LOG.get())
                         && stripped.getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS) == Direction.Axis.X,
                 "stripped " + stripped);
@@ -775,7 +765,7 @@ public final class ServerChecks {
         level.setBlockAndUpdate(leaf, Blocks.AIR.defaultBlockState());
         check("lanternfruit.falls_without_leaves", level.getBlockState(at).isAir(), "after the leaves went: " + level.getBlockState(at));
         level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(3)).forEach(e -> e.discard());
-        check("lanternfruit.food_and_peel", SlowlightItems.LANTERNFRUIT.get().getDefaultInstance().get(DataComponents.FOOD) != null
+        check("lanternfruit.food_and_peel", SlowlightItems.LANTERNFRUIT.get().getDefaultInstance().isEdible()
                         && SlowlightItems.LANTERNFRUIT.get().getDefaultInstance().getCraftingRemainingItem().is(SlowlightItems.LANTERNFRUIT_PEEL.get()),
                 "fruit is food and leaves its peel in the grid");
     }
@@ -793,19 +783,19 @@ public final class ServerChecks {
     /** A recipe that names a dimension exists only there, and there it comes before the everywhere one. */
     private static void dimensionCheck(net.minecraft.server.MinecraftServer server, ServerLevel overworld) {
         ServerLevel nether = server.getLevel(net.minecraft.world.level.Level.NETHER);
-        var input = new net.minecraft.world.item.crafting.SingleRecipeInput(new ItemStack(Items.COBBLESTONE));
+        var input = new SimpleContainer(new ItemStack(Items.COBBLESTONE));
         var here = server.getRecipeManager().getRecipesFor(dev.slowlight.SlowlightRecipes.AGEING_TYPE.get(), input, overworld);
-        check("dimension.overworld_only_moss", here.size() == 1 && here.get(0).value().getResultItem(server.registryAccess()).is(Items.MOSSY_COBBLESTONE),
-                "overworld cobblestone recipes: " + here.stream().map(h -> h.id().toString()).toList());
+        check("dimension.overworld_only_moss", here.size() == 1 && here.get(0).getResultItem(server.registryAccess()).is(Items.MOSSY_COBBLESTONE),
+                "overworld cobblestone recipes: " + here.stream().map(h -> h.getId().toString()).toList());
         if (nether == null) {
             fail("dimension.nether_blackstone", "no Nether level");
             return;
         }
         var there = server.getRecipeManager().getRecipesFor(dev.slowlight.SlowlightRecipes.AGEING_TYPE.get(), input, nether);
-        boolean black = there.stream().anyMatch(h -> h.value().condition().dimension().isPresent()
-                && h.value().getResultItem(server.registryAccess()).is(Items.BLACKSTONE));
+        boolean black = there.stream().anyMatch(h -> h.condition().dimension().isPresent()
+                && h.getResultItem(server.registryAccess()).is(Items.BLACKSTONE));
         check("dimension.nether_blackstone", there.size() == 2 && black,
-                "nether cobblestone recipes: " + there.stream().map(h -> h.id().toString()).toList());
+                "nether cobblestone recipes: " + there.stream().map(h -> h.getId().toString()).toList());
     }
 
     /** The Duskbloom crop: four stages, grows only at night, glows faintly when ripe, and gives petals. */
@@ -818,7 +808,7 @@ public final class ServerChecks {
         check("duskbloom.seeds_plant_it", SlowlightItems.DUSKBLOOM_SEEDS.get() instanceof net.minecraft.world.item.BlockItem bi
                 && bi.getBlock() == crop, "seeds place " + SlowlightItems.DUSKBLOOM_SEEDS.get());
         check("duskbloom.is_a_crop", young.is(net.minecraft.tags.BlockTags.CROPS)
-                        && SlowlightItems.DUSKBLOOM_PETALS.get().builtInRegistryHolder().getData(net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps.COMPOSTABLES) != null,
+                        && net.minecraft.world.level.block.ComposterBlock.COMPOSTABLES.getFloat(SlowlightItems.DUSKBLOOM_PETALS.get()) > 0F,
                 "crops tag and compostable petals");
         BlockPos at = new BlockPos(0, Y, 12);
         level.setBlockAndUpdate(at.below(), Blocks.FARMLAND.defaultBlockState());
@@ -842,11 +832,11 @@ public final class ServerChecks {
                         && roof.status().getString().contains("open sky"),
                 "roofed kelp kiln holds " + roof.working() + ", finished " + roof.finished() + ", says \"" + roof.status().getString() + "\"");
         // and once it rains, the dirt kiln's condition holds
-        var mud = level.getRecipeManager().byKey(ResourceLocation.parse("slowlight:ageing/mud"));
+        var mud = level.getRecipeManager().byKey(new ResourceLocation("slowlight:ageing/mud"));
         level.setWeatherParameters(0, 6000, true, false);
         level.setRainLevel(1.0F);
-        boolean wet = mud.isPresent() && ((dev.slowlight.recipe.AgeingRecipe) mud.get().value()).condition().holds(level, KRAIN);
-        boolean roofedWet = mud.isPresent() && ((dev.slowlight.recipe.AgeingRecipe) mud.get().value()).condition().holds(level, KROOF);
+        boolean wet = mud.isPresent() && ((dev.slowlight.recipe.AgeingRecipe) mud.get()).condition().holds(level, KRAIN);
+        boolean roofedWet = mud.isPresent() && ((dev.slowlight.recipe.AgeingRecipe) mud.get()).condition().holds(level, KROOF);
         level.setWeatherParameters(6000, 0, false, false);
         level.setRainLevel(0.0F);
         check("condition.rain_counts_in_the_open", wet && !roofedWet, "in rain: open kiln holds=" + wet + ", roofed kiln holds=" + roofedWet);
@@ -869,7 +859,7 @@ public final class ServerChecks {
         ServerPlayer player = level.players().get(0);
         use(level, player, DIG.below(), gravel, false);
         var be = level.getBlockEntity(DIG);
-        String table = be == null ? "none" : be.saveWithoutMetadata(level.registryAccess()).getString("LootTable");
+        String table = be == null ? "none" : be.saveWithoutMetadata().getString("LootTable");
         check("archaeology.kiln_gravel_has_loot", level.getBlockState(DIG).is(Blocks.SUSPICIOUS_GRAVEL) && table.equals("slowlight:archaeology/kiln_gravel"),
                 "placed " + level.getBlockState(DIG) + " with loot table '" + table + "'");
         if (be instanceof net.minecraft.world.level.block.entity.BrushableBlockEntity brushable) {

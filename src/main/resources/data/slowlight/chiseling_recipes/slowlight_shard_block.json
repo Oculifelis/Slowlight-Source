@@ -2,74 +2,40 @@
   "type": "rechiseled:chiseling",
   "entries": [
     {
-      "block": "slowlight:slowlight_shard_block"
+      "item": "slowlight:slowlight_shard_block"
     },
     {
-      "block": "slowlight:slowlight_shard_block_chiseled",
-      "stairs": "slowlight:slowlight_shard_block_chiseled_stairs",
-      "slab": "slowlight:slowlight_shard_block_chiseled_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_chiseled"
     },
     {
-      "block": "slowlight:slowlight_shard_block_chiseled_cubes",
-      "stairs": "slowlight:slowlight_shard_block_chiseled_cubes_stairs",
-      "slab": "slowlight:slowlight_shard_block_chiseled_cubes_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_chiseled_cubes"
     },
     {
-      "block": "slowlight:slowlight_shard_block_diagonal_tiles",
-      "stairs": "slowlight:slowlight_shard_block_diagonal_tiles_stairs",
-      "slab": "slowlight:slowlight_shard_block_diagonal_tiles_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_diagonal_tiles"
     },
     {
-      "block": "slowlight:slowlight_shard_block_grid",
-      "stairs": "slowlight:slowlight_shard_block_grid_stairs",
-      "slab": "slowlight:slowlight_shard_block_grid_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_grid"
     },
     {
-      "block": "slowlight:slowlight_shard_block_jewel_block",
-      "stairs": "slowlight:slowlight_shard_block_jewel_block_stairs",
-      "slab": "slowlight:slowlight_shard_block_jewel_block_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_jewel_block"
     },
     {
-      "block": "slowlight:slowlight_shard_block_polished",
-      "stairs": "slowlight:slowlight_shard_block_polished_stairs",
-      "slab": "slowlight:slowlight_shard_block_polished_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_polished"
     },
     {
-      "block": "slowlight:slowlight_shard_block_rhombuses",
-      "stairs": "slowlight:slowlight_shard_block_rhombuses_stairs",
-      "slab": "slowlight:slowlight_shard_block_rhombuses_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_rhombuses"
     },
     {
-      "block": "slowlight:slowlight_shard_block_shiny",
-      "stairs": "slowlight:slowlight_shard_block_shiny_stairs",
-      "slab": "slowlight:slowlight_shard_block_shiny_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_shiny"
     },
     {
-      "block": "slowlight:slowlight_shard_block_shiny_bordered",
-      "stairs": "slowlight:slowlight_shard_block_shiny_bordered_stairs",
-      "slab": "slowlight:slowlight_shard_block_shiny_bordered_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_shiny_bordered"
     },
     {
-      "block": "slowlight:slowlight_shard_block_small_tiles",
-      "stairs": "slowlight:slowlight_shard_block_small_tiles_stairs",
-      "slab": "slowlight:slowlight_shard_block_small_tiles_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_small_tiles"
     },
     {
-      "block": "slowlight:slowlight_shard_block_smooth",
-      "stairs": "slowlight:slowlight_shard_block_smooth_stairs",
-      "slab": "slowlight:slowlight_shard_block_smooth_slab",
-      "slab_worth": 0.5
+      "item": "slowlight:slowlight_shard_block_smooth"
     }
-  ],
-  "overwrite": false
+  ]
 }

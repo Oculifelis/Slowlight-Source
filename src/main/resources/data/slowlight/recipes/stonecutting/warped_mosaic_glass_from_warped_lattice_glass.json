@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:warped_lattice_glass"
+  },
+  "result": "slowlight:warped_mosaic_glass",
+  "count": 1
+}

@@ -16,6 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A key. Each new key gets its own number; a Lock crafted with a key takes that number and opens only for keys
@@ -26,13 +27,14 @@ public class KeyItem extends Item {
         super(properties);
     }
 
+    @Nullable
     public static Integer number(ItemStack stack) {
-        return stack.get(SlowlightLockers.LOCK_ID.get());
+        return SlowlightLockers.lockId(stack);
     }
 
     private static void ensureNumber(ItemStack stack, Level level) {
-        if (!level.isClientSide && !stack.has(SlowlightLockers.LOCK_ID.get())) {
-            stack.set(SlowlightLockers.LOCK_ID.get(), 1 + level.random.nextInt(32000));
+        if (!level.isClientSide && SlowlightLockers.lockId(stack) == null) {
+            SlowlightLockers.setLockId(stack, 1 + level.random.nextInt(32000));
         }
     }
 
@@ -83,7 +85,7 @@ public class KeyItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         Integer number = number(stack);
         if (number != null) {
             tooltip.add(Component.translatable("item.slowlight.key.number", number).withStyle(ChatFormatting.GRAY));

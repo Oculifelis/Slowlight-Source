@@ -15,9 +15,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import java.util.HashMap;
 import java.util.List;
@@ -31,7 +31,7 @@ import java.util.Map;
  * A paired Waystone sends a stack to its twin in the same chunk before the unload. After the reload both stones must
  * still be paired, the shipment must still be on its way, and once it is due the twin must get it exactly once.
  */
-@EventBusSubscriber(modid = "slowlight_autotest")
+@Mod.EventBusSubscriber(modid = "slowlight_autotest")
 public final class ReloadChecks {
     private static final int X = -3000, Y = -60, Z = -3000, CX = X >> 4, CZ = Z >> 4;
     private static final int START = 32, GIVE_UP = 600;

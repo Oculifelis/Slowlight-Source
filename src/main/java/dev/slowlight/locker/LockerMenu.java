@@ -1,7 +1,7 @@
 package dev.slowlight.locker;
 
 import dev.slowlight.SlowlightLockers;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -46,7 +46,7 @@ public class LockerMenu extends AbstractContainerMenu {
     }
 
     /** The client's copy, sized from the numbers the server sent with the open request. */
-    public static LockerMenu client(int id, Inventory inventory, RegistryFriendlyByteBuf buf) {
+    public static LockerMenu client(int id, Inventory inventory, FriendlyByteBuf buf) {
         int columns = buf.readVarInt();
         int rows = buf.readVarInt();
         return new LockerMenu(id, inventory, new SimpleContainer(columns * rows), columns, rows);

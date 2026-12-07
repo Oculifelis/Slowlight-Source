@@ -18,13 +18,12 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.event.ModelEvent;
+import net.minecraftforge.client.event.ModelEvent;
 
 /**
  * Draws what sits in a Display Pedestal's bowl. Things with a display model of their own (listed in
@@ -35,7 +34,7 @@ public class DisplayPedestalRenderer implements BlockEntityRenderer<DisplayPedes
     private static final org.slf4j.Logger LOGGER = LogUtils.getLogger();
     private static final String MAPPINGS = "slowlight_displays";
     private static final String MODELS = "models/block/display";
-    private static Map<Item, ModelResourceLocation> displays;
+    private static Map<Item, ResourceLocation> displays;
 
     public DisplayPedestalRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -47,25 +46,24 @@ public class DisplayPedestalRenderer implements BlockEntityRenderer<DisplayPedes
     /** Every model under models/block/display gets baked, whether or not a mapping uses it yet. */
     public static void registerModels(ModelEvent.RegisterAdditional event) {
         Minecraft.getInstance().getResourceManager().listResources(MODELS, rl -> rl.getPath().endsWith(".json"))
-                .keySet().forEach(rl -> event.register(ModelResourceLocation.standalone(model(rl))));
+                .keySet().forEach(rl -> event.register(model(rl)));
     }
 
     /** models/block/display/x.json -> ns:block/display/x */
     private static ResourceLocation model(ResourceLocation file) {
         String path = file.getPath();
-        return ResourceLocation.fromNamespaceAndPath(file.getNamespace(),
+        return new ResourceLocation(file.getNamespace(),
                 path.substring("models/".length(), path.length() - ".json".length()));
     }
 
-    private static Map<Item, ModelResourceLocation> displays() {
+    private static Map<Item, ResourceLocation> displays() {
         if (displays == null) {
             displays = new HashMap<>();
             var resources = Minecraft.getInstance().getResourceManager();
             resources.listResources(MAPPINGS, rl -> rl.getPath().endsWith(".json")).forEach((file, resource) -> {
                 try (Reader in = resource.openAsReader()) {
                     JsonObject o = JsonParser.parseReader(in).getAsJsonObject();
-                    ModelResourceLocation model = ModelResourceLocation.standalone(
-                            ResourceLocation.parse(o.get("model").getAsString()));
+                    ResourceLocation model = new ResourceLocation(o.get("model").getAsString());
                     if (o.has("item")) {
                         put(o.get("item"), model);
                     }
@@ -80,8 +78,8 @@ public class DisplayPedestalRenderer implements BlockEntityRenderer<DisplayPedes
         return displays;
     }
 
-    private static void put(JsonElement id, ModelResourceLocation model) {
-        BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id.getAsString())).ifPresent(i -> displays.put(i, model));
+    private static void put(JsonElement id, ResourceLocation model) {
+        BuiltInRegistries.ITEM.getOptional(new ResourceLocation(id.getAsString())).ifPresent(i -> displays.put(i, model));
     }
 
     @Override
@@ -92,7 +90,7 @@ public class DisplayPedestalRenderer implements BlockEntityRenderer<DisplayPedes
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        ModelResourceLocation name = displays().get(item.getItem());
+        ResourceLocation name = displays().get(item.getItem());
         if (name != null) {
             BakedModel model = mc.getModelManager().getModel(name);
             if (model != mc.getModelManager().getMissingModel()) {

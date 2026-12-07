@@ -1,0 +1,11 @@
+{
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "minecraft:string"
+  },
+  "result": {
+    "item": "minecraft:cobweb",
+    "count": 1
+  },
+  "days": 3
+}

@@ -1,0 +1,38 @@
+{
+  "type": "rechiseled:chiseling",
+  "entries": [
+    {
+      "item": "slowlight:still_shard_block_chiseled_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_chiseled_cubes_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_diagonal_tiles_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_grid_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_jewel_block_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_polished_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_rhombuses_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_shiny_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_shiny_bordered_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_small_tiles_stairs"
+    },
+    {
+      "item": "slowlight:still_shard_block_smooth_stairs"
+    }
+  ]
+}

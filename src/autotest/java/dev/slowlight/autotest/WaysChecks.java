@@ -31,9 +31,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CandleBlock;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import static dev.slowlight.autotest.ServerChecks.check;
 import static dev.slowlight.autotest.ServerChecks.info;
@@ -43,7 +43,7 @@ import static dev.slowlight.autotest.ServerChecks.info;
  * Pearl), the shipment arriving at the twin, transit routes by dimension, the Display Pedestal, the Pearl Lantern's
  * cages, the Starwick Candle and the data. ServerChecks starts it from setScene; it uses x 66..72, z 20 (Crafts has z 12).
  */
-@EventBusSubscriber(modid = "slowlight_autotest")
+@Mod.EventBusSubscriber(modid = "slowlight_autotest")
 public final class WaysChecks {
     private static final int Y = -60;
     private static final BlockPos A = new BlockPos(66, Y, 20);
@@ -78,8 +78,8 @@ public final class WaysChecks {
     }
 
     @SubscribeEvent
-    static void tick(ServerTickEvent.Post event) {
-        if (t < 0) {
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (t < 0 || event.phase != TickEvent.Phase.END) {
             return;
         }
         try {
@@ -143,7 +143,7 @@ public final class WaysChecks {
                 half = s;
             }
         }
-        HalfPearlItem.Link link = half.get(SlowlightWays.PEARL_LINK.get());
+        HalfPearlItem.Link link = HalfPearlItem.link(half);
         check("ways.twin_pearl_keeps_half", a.pair() != null && level.getBlockState(A).getValue(WaystoneBlock.LINKED)
                         && link != null && link.pair().equals(a.pair()) && link.twin().map(p -> p.pos().equals(A)).orElse(false),
                 "stone A paired=" + a.pair() + ", player got a Half Pearl linked to " + link);
@@ -158,7 +158,7 @@ public final class WaysChecks {
                 "stone B pair=" + b.pair() + ", A's partner=" + net.partner(a.pair(), a.here()));
 
         ItemStack third = new ItemStack(SlowlightWays.HALF_PEARL.get());
-        third.set(SlowlightWays.PEARL_LINK.get(), new HalfPearlItem.Link(a.pair(), Optional.empty()));
+        HalfPearlItem.setLink(third, new HalfPearlItem.Link(a.pair(), Optional.empty()));
         level.setBlock(STAND, SlowlightWays.WAYSTONE.get().defaultBlockState(), 3);
         click(level, player, STAND, third, false);
         check("ways.pair_of_two_only", ((WaystoneBlockEntity) level.getBlockEntity(STAND)).pair() == null,
@@ -274,7 +274,7 @@ public final class WaysChecks {
                 "display_pedestal", "hollowstone_wall", "ageing/chorus_pearl", "ageing/crimson_mosaic_glass",
                 "transit/starglass", "transit/unfalling_feather", "stonecutting/hollowstone_slab_from_hollowstone",
                 "stonecutting/warped_rose_glass_from_warped_mosaic_glass")) {
-            check("ways.recipe." + id, recipes.byKey(ResourceLocation.fromNamespaceAndPath("slowlight", id)).isPresent(), id);
+            check("ways.recipe." + id, recipes.byKey(new ResourceLocation("slowlight", id)).isPresent(), id);
         }
         ResourceKey<Level> over = Level.OVERWORLD;
         ResourceKey<Level> nether = Level.NETHER;
@@ -290,10 +290,10 @@ public final class WaysChecks {
                 && new ItemStack(SlowlightWays.HOLLOWSTONE_WALL.get()).is(ItemTags.WALLS), "Hollowstone Wall in #walls");
         check("ways.nether_glass_count", SlowlightWays.NETHER_GLASS.size() == 12, SlowlightWays.NETHER_GLASS.size() + " Nether glasses");
         check("ways.curios_charm", server.getResourceManager().getResource(
-                ResourceLocation.fromNamespaceAndPath("slowlight", "curios/entities/unfalling_feather.json")).isPresent(),
+                new ResourceLocation("slowlight", "curios/entities/unfalling_feather.json")).isPresent(),
                 "the charm slot file ships");
         check("ways.kubejs_schema", server.getResourceManager().getResource(
-                ResourceLocation.fromNamespaceAndPath("slowlight", "kubejs/recipe_schema/transit.json")).isPresent(),
+                new ResourceLocation("slowlight", "kubejs/recipe_schema/transit.json")).isPresent(),
                 "KubeJS transit schema ships");
     }
 

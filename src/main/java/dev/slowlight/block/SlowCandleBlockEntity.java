@@ -3,7 +3,6 @@ package dev.slowlight.block;
 import dev.slowlight.SlowlightCrafts;
 import dev.slowlight.recipe.AgeingRecipe;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -115,8 +114,8 @@ public class SlowCandleBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
         tag.putString("State", burn.id);
         tag.putLong("Burned", burned);
         if (burn == Burn.LIT) {
@@ -125,8 +124,8 @@ public class SlowCandleBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    public void load(CompoundTag tag) {
+        super.load(tag);
         burned = tag.getLong("Burned");
         // Saves from before 0.8.1 have no State: a LitAt of -1 meant out. A lit burn without its start time is out.
         long at = tag.contains("LitAt") ? tag.getLong("LitAt") : -1L;

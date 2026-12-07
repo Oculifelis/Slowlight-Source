@@ -1,0 +1,38 @@
+{
+  "type": "rechiseled:chiseling",
+  "entries": [
+    {
+      "item": "slowlight:still_shard_block_chiseled_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_chiseled_cubes_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_diagonal_tiles_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_grid_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_jewel_block_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_polished_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_rhombuses_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_shiny_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_shiny_bordered_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_small_tiles_slab"
+    },
+    {
+      "item": "slowlight:still_shard_block_smooth_slab"
+    }
+  ]
+}

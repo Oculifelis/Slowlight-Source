@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "slowlight_autotest"
+version = "0"
+displayName = "Slowlight autotest (dev only)"
+description = '''Drives a fresh world through the Slowlight checklist. Loaded only by runClient -Pautotest=1.'''
+
+[[dependencies.slowlight_autotest]]
+modId = "slowlight"
+mandatory = true
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"

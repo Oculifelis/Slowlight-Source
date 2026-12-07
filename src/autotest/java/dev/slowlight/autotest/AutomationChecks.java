@@ -20,11 +20,11 @@ import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.items.IItemHandler;
 import static dev.slowlight.autotest.ServerChecks.check;
 import static dev.slowlight.autotest.ServerChecks.info;
 
@@ -33,7 +33,7 @@ import static dev.slowlight.autotest.ServerChecks.info;
  * outbox, arrived items), the Display Pedestal and the Flower Press, and the Pearl Lantern on a wall. WaysChecks starts
  * it; it uses x 80..88, z 28..30.
  */
-@EventBusSubscriber(modid = "slowlight_autotest")
+@Mod.EventBusSubscriber(modid = "slowlight_autotest")
 public final class AutomationChecks {
     private static final int Y = -60;
     private static final BlockPos SEND = new BlockPos(80, Y, 28);
@@ -50,7 +50,8 @@ public final class AutomationChecks {
     }
 
     private static IItemHandler cap(ServerLevel level, BlockPos pos, Direction side) {
-        return level.getCapability(Capabilities.ItemHandler.BLOCK, pos, side);
+        return level.getBlockEntity(pos) == null ? null
+                : level.getBlockEntity(pos).getCapability(ForgeCapabilities.ITEM_HANDLER, side).orElse(null);
     }
 
     static void start(ServerLevel level, ServerPlayer player) {
@@ -155,7 +156,10 @@ public final class AutomationChecks {
     }
 
     @SubscribeEvent
-    static void tick(ServerTickEvent.Post event) {
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
         if (t < 0) {
             return;
         }

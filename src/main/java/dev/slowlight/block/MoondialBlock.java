@@ -1,6 +1,7 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
+import net.minecraft.world.InteractionHand;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -33,7 +34,6 @@ import java.util.List;
  * daylight too, and a farm can be readied before the full moon rises.
  */
 public class MoondialBlock extends HorizontalDirectionalBlock {
-    public static final MapCodec<MoondialBlock> CODEC = simpleCodec(MoondialBlock::new);
 
     /** 0 for no moon at all, else the moon phase plus one. Kept in the state for the comparator and the model. */
     public static final IntegerProperty PHASE = IntegerProperty.create("phase", 0, 8);
@@ -47,13 +47,9 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PHASE, 0));
     }
 
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
-    }
 
     @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+    public void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, PHASE);
     }
 
@@ -63,7 +59,7 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
     }
 
@@ -76,14 +72,14 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moved) {
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moved) {
         if (!level.isClientSide && !old.is(this)) {
             level.scheduleTick(pos, this, 1);
         }
     }
 
     @Override
-    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+    public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         int phase = reading(level, pos);
         if (phase != state.getValue(PHASE)) {
             level.setBlock(pos, state.setValue(PHASE, phase), 3);
@@ -92,7 +88,22 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
         level.scheduleTick(pos, this, CHECK_TICKS);
     }
 
+
+    /** 1.20.1's single click handler, split as 1.21 splits it (see {@link ItemInteractionResult}). */
     @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        ItemInteractionResult withItem = useItemOn(player.getItemInHand(hand), state, level, pos, player, hand, hit);
+        if (withItem != ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+            return withItem.result();
+        }
+        return hand == InteractionHand.MAIN_HAND ? useWithoutItem(state, level, pos, player, hit) : InteractionResult.PASS;
+    }
+
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hit) {
+        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (!level.isClientSide) {
             int phase = reading(level, pos);
@@ -105,17 +116,17 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected boolean hasAnalogOutputSignal(BlockState state) {
+    public boolean hasAnalogOutputSignal(BlockState state) {
         return true;
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
         return state.getValue(PHASE);
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("block.slowlight.moondial.tip").withStyle(ChatFormatting.GRAY));
     }
 }

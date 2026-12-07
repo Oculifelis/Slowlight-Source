@@ -13,7 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
-import net.neoforged.neoforge.client.RenderTypeHelper;
+import net.minecraftforge.client.RenderTypeHelper;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import net.minecraft.client.renderer.LightTexture;
@@ -27,7 +27,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.minecraftforge.client.model.data.ModelData;
 
 /**
  * The Sandglass turning over. While the block is TURNING its own model stands aside and this draws the glass as it was
@@ -36,8 +36,7 @@ import net.neoforged.neoforge.client.model.data.ModelData;
  *
  * <p>While it runs, the model in the world has no sand in it and this draws the sand instead, its height worked out
  * from the clock every frame, so the top sinks and the heap grows a hair at a time and the thread through the neck
- * keeps falling (the reviewer 2026-11-16: "the sand needs to actually continuously drain even if its such miniscule amount
- * of movement"). The shapes are the generated models' own (tools/make_models.py, sandglass).
+ * keeps falling. The shapes are the generated models' own (tools/make_models.py, sandglass).
  *
  * <p>The tumbling glass is lit the way the world lights the resting block: it is tesselated by the block renderer at its
  * own spot, with the same face shading, smooth light and ambient occlusion, and drawn through the moving-block render
@@ -67,7 +66,8 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
             glass.turnSeenAt = -1L;
             if (glass.getLevel() != null && state.getValue(SandglassBlock.RUNNING)) {
                 float top = glass.sandOnTop(partialTick);
-                drawSand(pose, buffers.getBuffer(RenderType.cutout()), top < 0.0F ? 1.0F : top,
+                TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(SAND);
+                drawSand(pose.last(), buffers.getBuffer(RenderType.cutout()), sprite, top < 0.0F ? 1.0F : top,
                         glass.getLevel().getGameTime() + partialTick);
             }
             if (!landing) {
@@ -107,7 +107,8 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
         renderGlass(glass, shown, pose, buffers, packedLight, packedOverlay, turn, w);
         if (second && !landing && shown.getValue(SandglassBlock.RUNNING)) {
             float top = glass.sandOnTop(partialTick);
-            drawSand(pose, buffers.getBuffer(RenderType.cutout()), top < 0.0F ? 1.0F : top, now);
+            TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(SAND);
+            drawSand(pose.last(), buffers.getBuffer(RenderType.cutout()), sprite, top < 0.0F ? 1.0F : top, now);
         }
         pose.popPose();
     }
@@ -183,22 +184,30 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
             out.putBulkData(pose, quad, bright, r, g, b, a, light, overlay, readColor);
         }
 
-        @Override public VertexConsumer addVertex(float x, float y, float z) { out.addVertex(x, y, z); return this; }
-        @Override public VertexConsumer setColor(int r, int g, int b, int a) { out.setColor(r, g, b, a); return this; }
-        @Override public VertexConsumer setUv(float u, float v) { out.setUv(u, v); return this; }
-        @Override public VertexConsumer setUv1(int u, int v) { out.setUv1(u, v); return this; }
-        @Override public VertexConsumer setUv2(int u, int v) { out.setUv2(u, v); return this; }
-        @Override public VertexConsumer setNormal(float x, float y, float z) { out.setNormal(x, y, z); return this; }
+        @Override public VertexConsumer vertex(double x, double y, double z) { out.vertex(x, y, z); return this; }
+        @Override public VertexConsumer color(int r, int g, int b, int a) { out.color(r, g, b, a); return this; }
+        @Override public VertexConsumer uv(float u, float v) { out.uv(u, v); return this; }
+        @Override public VertexConsumer overlayCoords(int u, int v) { out.overlayCoords(u, v); return this; }
+        @Override public VertexConsumer uv2(int u, int v) { out.uv2(u, v); return this; }
+        @Override public VertexConsumer normal(float x, float y, float z) { out.normal(x, y, z); return this; }
+        @Override public void endVertex() { out.endVertex(); }
+        @Override public void defaultColor(int r, int g, int b, int a) { out.defaultColor(r, g, b, a); }
+        @Override public void unsetDefaultColor() { out.unsetDefaultColor(); }
+
+        @Override
+        public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float[] brightness, float r, float g, float b,
+                                int[] lightmap, int overlay, boolean readColor) {
+            putBulkData(pose, quad, brightness, r, g, b, 1.0F, lightmap, overlay, readColor);
+        }
     }
 
-    private static final ResourceLocation SAND = ResourceLocation.fromNamespaceAndPath("slowlight", "block/sandglass_sand");
+    private static final ResourceLocation SAND = new ResourceLocation("slowlight", "block/sandglass_sand");
 
     /** Pixels of sand in a full bulb: base, belly and shoulder (1 + 3 + 1), filled from the bottom up. */
     private static final float FILL = 5.0F;
 
     /** The sand, `top` of it (1 to 0) still in the upper bulb, the rest in the lower, heaped in the middle. */
-    static void drawSand(PoseStack pose, VertexConsumer out, float top, float time) {
-        TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(SAND);
+    static void drawSand(PoseStack.Pose pose, VertexConsumer out, TextureAtlasSprite sprite, float top, float time) {
         float bottom = 1.0F - top;
         // Each bulb holds FILL pixels of sand: its 1px base, the 3px belly and the 1px shoulder. Both bulbs fill and
         // empty strictly by the clock, so a glass that has just turned shows no sand at all in its lower bulb.
@@ -237,12 +246,11 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
     }
 
     /** A sand box in sixteenths, lit full (it glows, like the model's), sides always, top only when asked. */
-    private static void box(PoseStack pose, VertexConsumer out, TextureAtlasSprite sprite, float x0, float y0, float z0,
+    private static void box(PoseStack.Pose p, VertexConsumer out, TextureAtlasSprite sprite, float x0, float y0, float z0,
                             float x1, float y1, float z1, boolean ends, float scroll) {
         if (y1 - y0 < 0.001F) {
             return;
         }
-        PoseStack.Pose p = pose.last();
         float a = x0 / 16, b = y0 / 16, c = z0 / 16, d = x1 / 16, e = y1 / 16, f = z1 / 16;
         // north (-z), south (+z), west (-x), east (+x)
         quad(p, out, sprite, d, b, c, a, b, c, a, e, c, d, e, c, 0, 0, -1, 16 - x1, 16 - y1, 16 - x0, 16 - y0, scroll);
@@ -275,7 +283,7 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
 
     private static void vertex(PoseStack.Pose p, VertexConsumer out, float x, float y, float z, float u, float v,
                                float nx, float ny, float nz) {
-        out.addVertex(p, x, y, z).setColor(255, 255, 255, 255).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(LightTexture.FULL_BRIGHT).setNormal(p, nx, ny, nz);
+        out.vertex(p.pose(), x, y, z).color(255, 255, 255, 255).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(LightTexture.FULL_BRIGHT).normal(p.normal(), nx, ny, nz).endVertex();
     }
 }

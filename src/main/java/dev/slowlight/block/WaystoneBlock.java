@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightWays;
 import dev.slowlight.item.HalfPearlItem;
 import dev.slowlight.recipe.AgeingRecipe;
@@ -12,7 +11,6 @@ import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -22,7 +20,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -52,7 +49,6 @@ import org.jetbrains.annotations.Nullable;
  * has arrived, or asks how things stand.
  */
 public class WaystoneBlock extends BaseEntityBlock {
-    public static final MapCodec<WaystoneBlock> CODEC = simpleCodec(WaystoneBlock::new);
     public static final BooleanProperty LINKED = BooleanProperty.create("linked");
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
@@ -68,23 +64,19 @@ public class WaystoneBlock extends BaseEntityBlock {
         registerDefaultState(stateDefinition.any().setValue(LINKED, false).setValue(ACTIVE, false));
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
 
     @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+    public void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(LINKED, ACTIVE);
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
     }
 
     @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
 
@@ -107,21 +99,23 @@ public class WaystoneBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+    public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (state.getValue(ACTIVE)) {
             level.setBlock(pos, state.setValue(ACTIVE, false), 3);
         }
     }
 
+
+    /** 1.20.1's single click handler, split as 1.21 splits it (see {@link ItemInteractionResult}). */
     /**
      * Sneak-using a named name tag on a stone names it. Sneaking with an item in hand skips the block's own use, so
      * this runs from the click event. The name shows in Jade and when the stone is checked by hand.
      */
-    public static void nameTag(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
+    public static void nameTag(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
         Player player = event.getEntity();
         ItemStack stack = event.getItemStack();
         Level level = event.getLevel();
-        if (!player.isSecondaryUseActive() || !stack.is(Items.NAME_TAG) || !stack.has(DataComponents.CUSTOM_NAME)
+        if (!player.isSecondaryUseActive() || !stack.is(Items.NAME_TAG) || !stack.hasCustomHoverName()
                 || !(level.getBlockEntity(event.getPos()) instanceof WaystoneBlockEntity stone)) {
             return;
         }
@@ -129,13 +123,23 @@ public class WaystoneBlock extends BaseEntityBlock {
         event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
         if (level instanceof ServerLevel server) {
             stone.setName(stack.getHoverName().copy());
-            stack.consume(1, player);
+            if (!player.getAbilities().instabuild) {
+                stack.shrink(1);
+            }
             player.displayClientMessage(Component.translatable("block.slowlight.waystone.named", stone.name()), true);
             server.playSound(null, event.getPos(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0F, 1.2F);
         }
     }
 
     @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        ItemInteractionResult withItem = useItemOn(player.getItemInHand(hand), state, level, pos, player, hand, hit);
+        if (withItem != ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+            return withItem.result();
+        }
+        return hand == InteractionHand.MAIN_HAND ? useWithoutItem(state, level, pos, player, hit) : InteractionResult.PASS;
+    }
+
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
         if (stack.isEmpty() || !(level.getBlockEntity(pos) instanceof WaystoneBlockEntity stone)) {
@@ -156,7 +160,7 @@ public class WaystoneBlock extends BaseEntityBlock {
             if (stack.is(SlowlightWays.TWIN_PEARL.get())) {
                 pair = UUID.randomUUID();
             } else {
-                HalfPearlItem.Link link = stack.get(SlowlightWays.PEARL_LINK.get());
+                HalfPearlItem.Link link = HalfPearlItem.link(stack);
                 if (link == null) {
                     say(player, "item.slowlight.half_pearl.lost");
                     return ItemInteractionResult.CONSUME;
@@ -169,7 +173,9 @@ public class WaystoneBlock extends BaseEntityBlock {
             }
             stone.setPair(pair);
             boolean twin = stack.is(SlowlightWays.TWIN_PEARL.get());
-            stack.consume(1, player);
+            if (!player.getAbilities().instabuild) {
+                stack.shrink(1);
+            }
             if (twin) {
                 ItemStack half = HalfPearlItem.of(pair, Optional.of(here));
                 if (!player.getInventory().add(half)) {
@@ -200,7 +206,7 @@ public class WaystoneBlock extends BaseEntityBlock {
                     WaystoneBlockEntity.when(out.get().arriveAt() - now)), true);
             return ItemInteractionResult.CONSUME;
         }
-        if (!player.hasInfiniteMaterials() && !payPearl(player, stack) && !stone.usePearl()) {
+        if (!player.getAbilities().instabuild && !payPearl(player, stack) && !stone.usePearl()) {
             say(player, "block.slowlight.waystone.needs_pearl");
             return ItemInteractionResult.CONSUME;
         }
@@ -266,7 +272,6 @@ public class WaystoneBlock extends BaseEntityBlock {
         return false;
     }
 
-    @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof WaystoneBlockEntity stone)) {
             return InteractionResult.PASS;
@@ -318,7 +323,7 @@ public class WaystoneBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && level instanceof ServerLevel server
                 && level.getBlockEntity(pos) instanceof WaystoneBlockEntity stone) {
             for (ItemStack item : stone.takeArrived()) {
@@ -341,7 +346,7 @@ public class WaystoneBlock extends BaseEntityBlock {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("block.slowlight.waystone.tip").withStyle(ChatFormatting.GRAY));
     }
 }

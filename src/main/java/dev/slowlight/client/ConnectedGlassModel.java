@@ -24,14 +24,14 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.ChunkRenderTypeSet;
-import net.neoforged.neoforge.client.event.ModelEvent;
-import net.neoforged.neoforge.client.model.IDynamicBakedModel;
-import net.neoforged.neoforge.client.model.data.ModelData;
-import net.neoforged.neoforge.client.model.data.ModelProperty;
-import net.neoforged.neoforge.client.model.geometry.IGeometryBakingContext;
-import net.neoforged.neoforge.client.model.geometry.IGeometryLoader;
-import net.neoforged.neoforge.client.model.geometry.IUnbakedGeometry;
+import net.minecraftforge.client.ChunkRenderTypeSet;
+import net.minecraftforge.client.event.ModelEvent;
+import net.minecraftforge.client.model.IDynamicBakedModel;
+import net.minecraftforge.client.model.data.ModelData;
+import net.minecraftforge.client.model.data.ModelProperty;
+import net.minecraftforge.client.model.geometry.IGeometryBakingContext;
+import net.minecraftforge.client.model.geometry.IGeometryLoader;
+import net.minecraftforge.client.model.geometry.IUnbakedGeometry;
 import org.joml.Vector3f;
 
 /**
@@ -40,7 +40,7 @@ import org.joml.Vector3f;
  * block only picks from them.
  */
 public final class ConnectedGlassModel {
-    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "connected");
+    public static final ResourceLocation ID = new ResourceLocation(Slowlight.MOD_ID, "connected");
     /** Quad per face quadrant, index face * 4 + quadrant; the value is sprite + 5 * tile. */
     static final ModelProperty<byte[]> PICKS = new ModelProperty<>();
 
@@ -48,7 +48,7 @@ public final class ConnectedGlassModel {
     }
 
     public static void register(ModelEvent.RegisterGeometryLoaders event) {
-        event.register(ID, Loader.INSTANCE);
+        event.register(ID.getPath(), Loader.INSTANCE);
     }
 
     enum Loader implements IGeometryLoader<Geometry> {
@@ -64,7 +64,7 @@ public final class ConnectedGlassModel {
     record Geometry(int n) implements IUnbakedGeometry<Geometry> {
         @Override
         public BakedModel bake(IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> sprites,
-                               ModelState state, ItemOverrides overrides) {
+                               ModelState state, ItemOverrides overrides, ResourceLocation location) {
             TextureAtlasSprite[] mats = new TextureAtlasSprite[ConnectedGlass.VARIANTS.length];
             for (int i = 0; i < mats.length; i++) {
                 mats[i] = sprites.apply(context.getMaterial(ConnectedGlass.VARIANTS[i]));
@@ -82,7 +82,7 @@ public final class ConnectedGlassModel {
                             BlockElementFace ef = new BlockElementFace(face, -1, "", new BlockFaceUV(ConnectedGlass.uv(face, b, n, t), 0));
                             for (int s = 0; s < mats.length; s++) {
                                 quads[face.get3DDataValue()][ConnectedGlass.quadrant(su, sv)][s + mats.length * t] =
-                                        bakery.bakeQuad(from, to, ef, mats[s], face, BlockModelRotation.X0_Y0, null, true);
+                                        bakery.bakeQuad(from, to, ef, mats[s], face, BlockModelRotation.X0_Y0, null, true, location);
                             }
                         }
                     }

@@ -23,7 +23,7 @@ import net.minecraft.world.item.Item;
  * still differ. A resource pack can add looks by listing more textures in the file.
  */
 public final class PressedLooks {
-    private static final ResourceLocation FILE = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "pressed_looks.json");
+    private static final ResourceLocation FILE = new ResourceLocation(Slowlight.MOD_ID, "pressed_looks.json");
     private static final org.slf4j.Logger LOGGER = LogUtils.getLogger();
     private static Map<String, List<String>> bands;
 

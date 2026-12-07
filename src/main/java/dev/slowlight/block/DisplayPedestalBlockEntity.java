@@ -3,7 +3,6 @@ package dev.slowlight.block;
 import dev.slowlight.SlowlightWays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -11,21 +10,26 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /** The one thing on show. */
 public class DisplayPedestalBlockEntity extends BlockEntity {
     private ItemStack item = ItemStack.EMPTY;
+    private LazyOptional<IItemHandler> top = LazyOptional.of(() -> handler(true, false));
+    private LazyOptional<IItemHandler> under = LazyOptional.of(() -> handler(false, true));
+    private LazyOptional<IItemHandler> all = LazyOptional.of(() -> handler(true, true));
 
     public DisplayPedestalBlockEntity(BlockPos pos, BlockState state) {
         super(SlowlightWays.DISPLAY_PEDESTAL_BE.get(), pos, state);
     }
 
     /** One slot: a hopper or pipe sets an item on the pedestal from above or the side and takes it from below. */
-    public IItemHandler itemHandler(@Nullable Direction side) {
-        boolean in = side != Direction.DOWN;
-        boolean out = side == null || side == Direction.DOWN;
+    private IItemHandler handler(boolean in, boolean out) {
         return new IItemHandler() {
             @Override
             public int getSlots() {
@@ -33,12 +37,12 @@ public class DisplayPedestalBlockEntity extends BlockEntity {
             }
 
             @Override
-            public ItemStack getStackInSlot(int slot) {
+            public @NotNull ItemStack getStackInSlot(int slot) {
                 return item;
             }
 
             @Override
-            public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+            public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
                 if (!in || stack.isEmpty() || !item.isEmpty()) {
                     return stack;
                 }
@@ -49,7 +53,7 @@ public class DisplayPedestalBlockEntity extends BlockEntity {
             }
 
             @Override
-            public ItemStack extractItem(int slot, int amount, boolean simulate) {
+            public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
                 if (!out || amount <= 0 || item.isEmpty()) {
                     return ItemStack.EMPTY;
                 }
@@ -66,10 +70,37 @@ public class DisplayPedestalBlockEntity extends BlockEntity {
             }
 
             @Override
-            public boolean isItemValid(int slot, ItemStack stack) {
+            public boolean isItemValid(int slot, @NotNull ItemStack stack) {
                 return true;
             }
         };
+    }
+
+    @Override
+    public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
+        if (cap == ForgeCapabilities.ITEM_HANDLER && !remove) {
+            if (side == null) {
+                return all.cast();
+            }
+            return side == Direction.DOWN ? under.cast() : top.cast();
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        top.invalidate();
+        under.invalidate();
+        all.invalidate();
+    }
+
+    @Override
+    public void reviveCaps() {
+        super.reviveCaps();
+        top = LazyOptional.of(() -> handler(true, false));
+        under = LazyOptional.of(() -> handler(false, true));
+        all = LazyOptional.of(() -> handler(true, true));
     }
 
     public ItemStack item() {
@@ -85,22 +116,22 @@ public class DisplayPedestalBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
         if (!item.isEmpty()) {
-            tag.put("item", item.save(registries));
+            tag.put("item", item.save(new CompoundTag()));
         }
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        item = ItemStack.parseOptional(registries, tag.getCompound("item"));
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        item = ItemStack.of(tag.getCompound("item"));
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return saveWithoutMetadata(registries);
+    public CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
     }
 
     @Override

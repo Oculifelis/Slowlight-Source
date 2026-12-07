@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "aerialhell"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "aerialhell:mud_bricks"
+  },
+  "result": {
+    "item": "aerialhell:mossy_mud_bricks",
+    "count": 1
+  },
+  "days": 4
+}

@@ -1,28 +1,34 @@
 package dev.slowlight.recipe;
 
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.mojang.serialization.JsonOps;
 import dev.slowlight.SlowlightRecipes;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.common.crafting.CraftingHelper;
 
 /**
  * One thing becoming another, measured in days rather than in fuel.
  *
- * <p>Everything a kiln knows lives in these three fields, so a datapack is the whole authoring
- * story: drop a JSON into {@code data/<pack>/recipe/} and the kiln can make it. KubeJS reads the
- * same recipes through the codec below, and the schema shipped at
- * {@code data/slowlight/kubejs/recipe_schema/ageing.json} gives its scripts a named builder.
+ * <p>Everything a kiln knows lives in these fields, so a datapack is the whole authoring
+ * story: drop a JSON into {@code data/<pack>/recipes/} and the kiln can make it. KubeJS reads the
+ * same recipes, and the schema shipped at {@code data/slowlight/kubejs/recipe_schema/ageing.json}
+ * gives its scripts a named builder.
+ *
+ * <p>On 1.20.1 the recipe keeps its own id (1.21 hands it around in a RecipeHolder instead), the input is a
+ * one-slot Container, and the JSON is read by hand rather than by a codec. The result may be written either way,
+ * {@code {"item": ...}} as 1.20.1 does or {@code {"id": ...}} as 1.21 does, with NBT under {@code "nbt"}.
  *
  * @param ingredient what goes in; one is taken per finished batch
  * @param result     what comes out
@@ -35,16 +41,8 @@ import net.minecraft.world.level.Level;
  *                   means a cellar makes no difference. Optional in JSON as {@code cellar_days}. Every kind of kiln
  *                   scales its own wait by {@code cellarDays / days}.
  */
-public record AgeingRecipe(Ingredient ingredient, ItemStack result, int days, int longDays, AgeingCondition condition,
-                           int cellarDays) implements Recipe<SingleRecipeInput> {
-
-    public AgeingRecipe(Ingredient ingredient, ItemStack result, int days, int longDays) {
-        this(ingredient, result, days, longDays, AgeingCondition.ANY, 0);
-    }
-
-    public AgeingRecipe(Ingredient ingredient, ItemStack result, int days, int longDays, AgeingCondition condition) {
-        this(ingredient, result, days, longDays, condition, 0);
-    }
+public record AgeingRecipe(ResourceLocation id, Ingredient ingredient, ItemStack result, int days, int longDays,
+                           AgeingCondition condition, int cellarDays) implements Recipe<Container> {
 
     /** A kiln's own wait for this recipe, shortened when the recipe likes a cellar and the kiln stands in one. */
     public long scaledForCellar(long ticks, Level level, net.minecraft.core.BlockPos pos) {
@@ -74,12 +72,12 @@ public record AgeingRecipe(Ingredient ingredient, ItemStack result, int days, in
     }
 
     @Override
-    public boolean matches(SingleRecipeInput input, Level level) {
-        return ingredient.test(input.item()) && condition.inDimension(level);
+    public boolean matches(Container input, Level level) {
+        return ingredient.test(input.getItem(0)) && condition.inDimension(level);
     }
 
     @Override
-    public ItemStack assemble(SingleRecipeInput input, HolderLookup.Provider registries) {
+    public ItemStack assemble(Container input, RegistryAccess registries) {
         return result.copy();
     }
 
@@ -95,8 +93,13 @@ public record AgeingRecipe(Ingredient ingredient, ItemStack result, int days, in
     }
 
     @Override
-    public ItemStack getResultItem(HolderLookup.Provider registries) {
+    public ItemStack getResultItem(RegistryAccess registries) {
         return result;
+    }
+
+    @Override
+    public ResourceLocation getId() {
+        return id;
     }
 
     @Override
@@ -119,37 +122,53 @@ public record AgeingRecipe(Ingredient ingredient, ItemStack result, int days, in
     public static class Serializer implements RecipeSerializer<AgeingRecipe> {
         public static final Serializer INSTANCE = new Serializer();
 
-        private static final MapCodec<AgeingRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-                Ingredient.CODEC_NONEMPTY.fieldOf("ingredient").forGetter(AgeingRecipe::ingredient),
-                ItemStack.CODEC.fieldOf("result").forGetter(AgeingRecipe::result),
-                com.mojang.serialization.Codec.intRange(1, 365).optionalFieldOf("days", 1)
-                        .forGetter(AgeingRecipe::days),
-                com.mojang.serialization.Codec.intRange(0, 3650).optionalFieldOf("long_days", 0)
-                        .forGetter(AgeingRecipe::longDays),
-                AgeingCondition.CODEC.optionalFieldOf("condition", AgeingCondition.ANY)
-                        .forGetter(AgeingRecipe::condition),
-                com.mojang.serialization.Codec.intRange(0, 365).optionalFieldOf("cellar_days", 0)
-                        .forGetter(AgeingRecipe::cellarDays)
-        ).apply(instance, AgeingRecipe::new));
-
-        private static final StreamCodec<RegistryFriendlyByteBuf, AgeingRecipe> STREAM_CODEC = StreamCodec.composite(
-                Ingredient.CONTENTS_STREAM_CODEC, AgeingRecipe::ingredient,
-                ItemStack.STREAM_CODEC, AgeingRecipe::result,
-                ByteBufCodecs.VAR_INT, AgeingRecipe::days,
-                ByteBufCodecs.VAR_INT, AgeingRecipe::longDays,
-                AgeingCondition.STREAM_CODEC, AgeingRecipe::condition,
-                ByteBufCodecs.VAR_INT, AgeingRecipe::cellarDays,
-                AgeingRecipe::new
-        );
-
         @Override
-        public MapCodec<AgeingRecipe> codec() {
-            return CODEC;
+        public AgeingRecipe fromJson(ResourceLocation id, JsonObject json) {
+            Ingredient ingredient = Ingredient.fromJson(GsonHelper.getNonNull(json, "ingredient"), false);
+            JsonObject res = GsonHelper.getAsJsonObject(json, "result").deepCopy();
+            if (!res.has("item") && res.has("id")) {
+                res.add("item", res.get("id"));
+                res.remove("id");
+            }
+            ItemStack result = CraftingHelper.getItemStack(res, true, true);
+            int days = GsonHelper.getAsInt(json, "days", 1);
+            int longDays = GsonHelper.getAsInt(json, "long_days", 0);
+            if (days < 1 || days > 365) {
+                throw new JsonParseException("days must be 1 to 365, was " + days);
+            }
+            if (longDays < 0 || longDays > 3650) {
+                throw new JsonParseException("long_days must be 0 to 3650, was " + longDays);
+            }
+            AgeingCondition condition = AgeingCondition.ANY;
+            if (json.has("condition")) {
+                condition = AgeingCondition.CODEC.parse(JsonOps.INSTANCE, json.get("condition"))
+                        .getOrThrow(false, msg -> { });
+            }
+            int cellarDays = GsonHelper.getAsInt(json, "cellar_days", 0);
+            if (cellarDays < 0 || cellarDays > 365) {
+                throw new JsonParseException("cellar_days must be 0 to 365, was " + cellarDays);
+            }
+            return new AgeingRecipe(id, ingredient, result, days, longDays, condition, cellarDays);
         }
 
         @Override
-        public StreamCodec<RegistryFriendlyByteBuf, AgeingRecipe> streamCodec() {
-            return STREAM_CODEC;
+        public AgeingRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
+            Ingredient ingredient = Ingredient.fromNetwork(buf);
+            ItemStack result = buf.readItem();
+            int days = buf.readVarInt();
+            int longDays = buf.readVarInt();
+            AgeingCondition condition = AgeingCondition.fromNetwork(buf);
+            return new AgeingRecipe(id, ingredient, result, days, longDays, condition, buf.readVarInt());
+        }
+
+        @Override
+        public void toNetwork(FriendlyByteBuf buf, AgeingRecipe recipe) {
+            recipe.ingredient().toNetwork(buf);
+            buf.writeItem(recipe.result());
+            buf.writeVarInt(recipe.days());
+            buf.writeVarInt(recipe.longDays());
+            recipe.condition().toNetwork(buf);
+            buf.writeVarInt(recipe.cellarDays());
         }
     }
 }

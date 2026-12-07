@@ -1,0 +1,11 @@
+{
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "minecraft:pitcher_pod"
+  },
+  "result": {
+    "item": "minecraft:pitcher_plant",
+    "count": 1
+  },
+  "days": 3
+}

@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "group": "planks",
+  "ingredients": [
+    {
+      "tag": "slowlight:silvered_gloamwood_logs"
+    }
+  ],
+  "result": {
+    "item": "slowlight:silvered_gloamwood_planks",
+    "count": 4
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:silvered_gloamwood_planks_rotated_bricks"
+  },
+  "result": "slowlight:silvered_gloamwood_planks_rotated_bricks_stairs",
+  "count": 1
+}

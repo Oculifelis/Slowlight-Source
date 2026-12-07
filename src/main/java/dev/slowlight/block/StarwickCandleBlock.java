@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightWays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -19,17 +18,11 @@ import org.jetbrains.annotations.Nullable;
  * like any candle, but it never goes on a cake.
  */
 public class StarwickCandleBlock extends CandleBlock {
-    public static final MapCodec<StarwickCandleBlock> CODEC = simpleCodec(StarwickCandleBlock::new);
 
     public StarwickCandleBlock(Properties properties) {
         super(properties);
     }
 
-    @Override
-    @SuppressWarnings("unchecked")
-    public MapCodec<CandleBlock> codec() {
-        return (MapCodec<CandleBlock>) (MapCodec<?>) CODEC;
-    }
 
     @Override
     public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {

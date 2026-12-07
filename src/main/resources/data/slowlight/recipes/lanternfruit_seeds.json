@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "slowlight:lanternfruit"
+    }
+  ],
+  "result": {
+    "item": "slowlight:lanternfruit_seeds",
+    "count": 2
+  }
+}

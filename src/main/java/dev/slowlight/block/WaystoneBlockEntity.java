@@ -9,7 +9,6 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -21,7 +20,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -42,7 +45,9 @@ public class WaystoneBlockEntity extends BlockEntity {
     private int pearls;
     private ItemStack outbox = ItemStack.EMPTY;
     private long lastIn;
-    private @Nullable IItemHandler sides, bottom, all;
+    private LazyOptional<IItemHandler> sides = LazyOptional.of(() -> new Handler(true, false));
+    private LazyOptional<IItemHandler> bottom = LazyOptional.of(() -> new Handler(false, true));
+    private LazyOptional<IItemHandler> all = LazyOptional.of(() -> new Handler(true, true));
 
     public WaystoneBlockEntity(BlockPos pos, BlockState state) {
         super(SlowlightWays.WAYSTONE_BE.get(), pos, state);
@@ -118,14 +123,31 @@ public class WaystoneBlockEntity extends BlockEntity {
         return out;
     }
 
-    public IItemHandler itemHandler(@Nullable Direction side) {
-        if (side == null) {
-            return all == null ? all = new Handler(true, true) : all;
+    @Override
+    public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
+        if (cap == ForgeCapabilities.ITEM_HANDLER && !remove) {
+            if (side == null) {
+                return all.cast();
+            }
+            return side == Direction.DOWN ? bottom.cast() : sides.cast();
         }
-        if (side == Direction.DOWN) {
-            return bottom == null ? bottom = new Handler(false, true) : bottom;
-        }
-        return sides == null ? sides = new Handler(true, false) : sides;
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        sides.invalidate();
+        bottom.invalidate();
+        all.invalidate();
+    }
+
+    @Override
+    public void reviveCaps() {
+        super.reviveCaps();
+        sides = LazyOptional.of(() -> new Handler(true, false));
+        bottom = LazyOptional.of(() -> new Handler(false, true));
+        all = LazyOptional.of(() -> new Handler(true, true));
     }
 
     private void sendOutbox(ServerLevel server, BlockPos pos, BlockState state) {
@@ -145,22 +167,6 @@ public class WaystoneBlockEntity extends BlockEntity {
         outbox = ItemStack.EMPTY;
         setChanged();
         WaystoneBlock.dispatch(server, pos, state, this, partner.get(), sent);
-    }
-
-    public static void serverTick(Level level, BlockPos pos, BlockState state, WaystoneBlockEntity stone) {
-        if (level.getGameTime() % 20L != 0L || stone.pair == null || !(level instanceof ServerLevel server)) {
-            return;
-        }
-        stone.sendOutbox(server, pos, state);
-        WaystoneNetwork net = WaystoneNetwork.get(server.getServer());
-        List<ItemStack> got = net.collect(stone.pair, stone.here(), WaystoneNetwork.now(server.getServer()));
-        if (got.isEmpty()) {
-            return;
-        }
-        stone.arrived.addAll(got);
-        stone.setChanged();
-        WaystoneBlock.pulse(server, pos, state);
-        server.playSound(null, pos, SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.BLOCKS, 0.8F, 0.8F);
     }
 
     /** What Jade shows: the pairing, anything on the way out, what waits here, the pearl store and the outbox. */
@@ -190,6 +196,22 @@ public class WaystoneBlockEntity extends BlockEntity {
         return lines;
     }
 
+    public static void serverTick(Level level, BlockPos pos, BlockState state, WaystoneBlockEntity stone) {
+        if (level.getGameTime() % 20L != 0L || stone.pair == null || !(level instanceof ServerLevel server)) {
+            return;
+        }
+        stone.sendOutbox(server, pos, state);
+        WaystoneNetwork net = WaystoneNetwork.get(server.getServer());
+        List<ItemStack> got = net.collect(stone.pair, stone.here(), WaystoneNetwork.now(server.getServer()));
+        if (got.isEmpty()) {
+            return;
+        }
+        stone.arrived.addAll(got);
+        stone.setChanged();
+        WaystoneBlock.pulse(server, pos, state);
+        server.playSound(null, pos, SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.BLOCKS, 0.8F, 0.8F);
+    }
+
     /** "in 2 days", "today", for a tick count still to wait. */
     static Component when(long ticks) {
         if (ticks <= AgeingRecipe.TICKS_PER_DAY) {
@@ -200,35 +222,37 @@ public class WaystoneBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
         if (pair != null) {
             tag.putUUID("pair", pair);
         }
         if (name != null) {
-            tag.putString("CustomName", Component.Serializer.toJson(name, registries));
+            tag.putString("CustomName", Component.Serializer.toJson(name));
         }
         ListTag items = new ListTag();
-        arrived.stream().filter(i -> !i.isEmpty()).forEach(i -> items.add(i.save(registries)));
+        arrived.stream().filter(i -> !i.isEmpty()).forEach(i -> items.add(i.save(new CompoundTag())));
         tag.put("arrived", items);
         tag.putInt("pearls", pearls);
         if (!outbox.isEmpty()) {
-            tag.put("outbox", outbox.save(registries));
+            tag.put("outbox", outbox.save(new CompoundTag()));
         }
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    public void load(CompoundTag tag) {
+        super.load(tag);
         pair = tag.hasUUID("pair") ? tag.getUUID("pair") : null;
-        name = tag.contains("CustomName", Tag.TAG_STRING)
-                ? Component.Serializer.fromJson(tag.getString("CustomName"), registries) : null;
+        name = tag.contains("CustomName", Tag.TAG_STRING) ? Component.Serializer.fromJson(tag.getString("CustomName")) : null;
         arrived.clear();
         for (Tag t : tag.getList("arrived", Tag.TAG_COMPOUND)) {
-            ItemStack.parse(registries, t).ifPresent(arrived::add);
+            ItemStack stack = ItemStack.of((CompoundTag) t);
+            if (!stack.isEmpty()) {
+                arrived.add(stack);
+            }
         }
         pearls = tag.getInt("pearls");
-        outbox = ItemStack.parseOptional(registries, tag.getCompound("outbox"));
+        outbox = ItemStack.of(tag.getCompound("outbox"));
     }
 
     /** Slot 0 the pearl store, slot 1 the outbox, then one slot per arrived stack. */
@@ -246,7 +270,7 @@ public class WaystoneBlockEntity extends BlockEntity {
         }
 
         @Override
-        public ItemStack getStackInSlot(int slot) {
+        public @NotNull ItemStack getStackInSlot(int slot) {
             if (slot == 0) {
                 return pearls > 0 ? new ItemStack(SlowlightWays.CHORUS_PEARL.get(), pearls) : ItemStack.EMPTY;
             }
@@ -257,7 +281,7 @@ public class WaystoneBlockEntity extends BlockEntity {
         }
 
         @Override
-        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+        public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
             if (!in || stack.isEmpty() || !isItemValid(slot, stack)) {
                 return stack;
             }
@@ -267,7 +291,7 @@ public class WaystoneBlockEntity extends BlockEntity {
             } else if (outbox.isEmpty()) {
                 room = stack.getMaxStackSize();
             } else {
-                room = ItemStack.isSameItemSameComponents(outbox, stack) ? outbox.getMaxStackSize() - outbox.getCount() : 0;
+                room = ItemStack.isSameItemSameTags(outbox, stack) ? outbox.getMaxStackSize() - outbox.getCount() : 0;
             }
             int n = Math.min(room, stack.getCount());
             if (n <= 0) {
@@ -286,7 +310,7 @@ public class WaystoneBlockEntity extends BlockEntity {
         }
 
         @Override
-        public ItemStack extractItem(int slot, int amount, boolean simulate) {
+        public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
             if (!out || slot < 2 || slot - 2 >= arrived.size() || amount <= 0) {
                 return ItemStack.EMPTY;
             }
@@ -309,7 +333,7 @@ public class WaystoneBlockEntity extends BlockEntity {
         }
 
         @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
+        public boolean isItemValid(int slot, @NotNull ItemStack stack) {
             if (slot == 0) {
                 return stack.is(SlowlightWays.CHORUS_PEARL.get());
             }

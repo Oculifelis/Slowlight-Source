@@ -1,6 +1,6 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
+import net.minecraft.world.level.BlockGetter;
 import dev.slowlight.SlowlightBlockEntities;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -22,16 +22,11 @@ import java.util.List;
 
 /** A Patient Kiln of blackstone, for the Nether: half the wait there, and no work at all anywhere cooler. */
 public class EmberKilnBlock extends PatientKilnBlock {
-    public static final MapCodec<EmberKilnBlock> CODEC = simpleCodec(EmberKilnBlock::new);
 
     public EmberKilnBlock(Properties properties) {
         super(properties);
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
@@ -60,7 +55,7 @@ public class EmberKilnBlock extends PatientKilnBlock {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("block.slowlight.ember_kiln.tip").withStyle(ChatFormatting.GRAY));
     }
 }

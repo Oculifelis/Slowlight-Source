@@ -13,18 +13,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.items.IItemHandler;
 import static dev.slowlight.autotest.ServerChecks.check;
 
 /**
  * Views for the client's pictures: Jade on a pressing Flower Press, Jade on a paired Waystone with pearls and an
  * outbox, and the Pearl Lantern standing, hanging from a chain and on a wall beside a press. Uses x 130..160, z 100.
  */
-@EventBusSubscriber(modid = "slowlight_autotest")
+@Mod.EventBusSubscriber(modid = "slowlight_autotest")
 public final class JadeScenes {
     private static final int Y = -60;
     private static final BlockPos PRESS = new BlockPos(130, Y, 100);
@@ -40,7 +40,10 @@ public final class JadeScenes {
     }
 
     @SubscribeEvent
-    static void tick(ServerTickEvent.Post event) {
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
         int w = want;
         if (w == 0) {
             return;
@@ -83,7 +86,7 @@ public final class JadeScenes {
         b.setPair(pair);
         net.join(pair, a.here());
         net.join(pair, b.here());
-        IItemHandler top = level.getCapability(Capabilities.ItemHandler.BLOCK, STONE, Direction.UP);
+        IItemHandler top = level.getBlockEntity(STONE).getCapability(ForgeCapabilities.ITEM_HANDLER, Direction.UP).orElse(null);
         boolean ok = top != null;
         if (ok) {
             top.insertItem(0, new ItemStack(SlowlightWays.CHORUS_PEARL.get(), 12), false);

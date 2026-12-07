@@ -16,7 +16,6 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
@@ -37,7 +36,7 @@ public class PressedFlowersRenderer implements BlockEntityRenderer<PressedFlower
 
     private static TextureAtlasSprite sprite(String name) {
         return Minecraft.getInstance().getModelManager().getAtlas(TextureAtlas.LOCATION_BLOCKS)
-                .getSprite(ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "block/pressed/" + name));
+                .getSprite(new ResourceLocation(Slowlight.MOD_ID, "block/pressed/" + name));
     }
 
     @Override
@@ -49,7 +48,7 @@ public class PressedFlowersRenderer implements BlockEntityRenderer<PressedFlower
         Direction facing = state.getValue(PressedFlowersBlock.FACING);
         boolean wall = state.getValue(PressedFlowersBlock.FACE) == AttachFace.WALL;
         VertexConsumer vc = buffers.getBuffer(RenderType.cutout());
-        List<Holder<Item>> flowers = be.flowers();
+        List<Item> flowers = be.flowers();
         pose.pushPose();
         pose.translate(0.5F, 0.5F, 0.5F);
         if (wall) {
@@ -64,7 +63,7 @@ public class PressedFlowersRenderer implements BlockEntityRenderer<PressedFlower
         }
         PoseStack.Pose last = pose.last();
         for (int i = 0; i < flowers.size(); i++) {
-            Item flower = flowers.get(i).value();
+            Item flower = flowers.get(i);
             FlowerColours.Look l = FlowerColours.of(flower);
             String name = PressedLooks.of(flower, l);
             // A glowing flower's petals stay as bright as the flower is drawn, even in the dark.
@@ -90,7 +89,7 @@ public class PressedFlowersRenderer implements BlockEntityRenderer<PressedFlower
 
     private static void vertex(VertexConsumer vc, PoseStack.Pose pose, float x, float y, float u, float v, int r, int g, int b,
                                int light, int overlay) {
-        vc.addVertex(pose, x, y, 0F).setColor(r, g, b, 255).setUv(u, v).setOverlay(overlay).setLight(light)
-                .setNormal(pose, 0F, 0F, 1F);
+        vc.vertex(pose.pose(), x, y, 0F).color(r, g, b, 255).uv(u, v).overlayCoords(overlay).uv2(light)
+                .normal(pose.normal(), 0F, 0F, 1F).endVertex();
     }
 }

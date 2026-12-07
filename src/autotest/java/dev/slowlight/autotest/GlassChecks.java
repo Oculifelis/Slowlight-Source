@@ -5,23 +5,22 @@ import dev.slowlight.block.SandglassBlock;
 import dev.slowlight.block.SandglassBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 import static dev.slowlight.autotest.ServerChecks.check;
 
 /**
  * Connected nether glass in L, T, plus and hollow-frame layouts on a wall, and a Sandglass close up for its turn.
  * The client asks for each view and takes the pictures.
  */
-@EventBusSubscriber(modid = "slowlight_autotest")
+@Mod.EventBusSubscriber(modid = "slowlight_autotest")
 public final class GlassChecks {
     private static final int Y = -60;
     private static final int WALL_Z = 60;
@@ -33,8 +32,6 @@ public final class GlassChecks {
     public static volatile boolean sandglassReady;
     public static volatile boolean clientWantsTurn;
     public static volatile boolean turnStarted;
-    /** Client asks for the sand this far through its turn (0 to 1), or -1; -1 again once it is set. */
-    public static volatile float drainWant = -1.0F;
 
     /** Rows top to bottom, X where glass goes. */
     private static final String[][] LAYOUTS = {
@@ -53,11 +50,14 @@ public final class GlassChecks {
     }
 
     private static Block block(String id) {
-        return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("slowlight", id));
+        return BuiltInRegistries.BLOCK.get(new ResourceLocation("slowlight", id));
     }
 
     @SubscribeEvent
-    static void tick(ServerTickEvent.Post event) {
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
         ServerLevel level = event.getServer().overworld();
         if (clientWantsWall) {
             clientWantsWall = false;
@@ -83,16 +83,6 @@ public final class GlassChecks {
             check("sandglass.turns", level.getBlockState(SANDGLASS).getValue(SandglassBlock.TURNING),
                     "a click sets the next day count and turns the glass over");
             turnStarted = true;
-        }
-        if (drainWant >= 0.0F && level.getBlockEntity(SANDGLASS) instanceof SandglassBlockEntity glass) {
-            // Wind the clock back as if the glass had turned that long ago; the renderer reads it from the client copy.
-            CompoundTag tag = glass.saveWithoutMetadata(level.registryAccess());
-            long total = (long) Math.max(1, glass.days()) * dev.slowlight.recipe.AgeingRecipe.TICKS_PER_DAY;
-            tag.putLong("StartedAt", level.getGameTime() - (long) (drainWant * total));
-            glass.loadWithComponents(tag, level.registryAccess());
-            glass.setChanged();
-            level.sendBlockUpdated(SANDGLASS, glass.getBlockState(), glass.getBlockState(), 3);
-            drainWant = -1.0F;
         }
     }
 

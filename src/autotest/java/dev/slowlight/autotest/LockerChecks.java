@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
 
 import static dev.slowlight.autotest.ServerChecks.check;
 
-/** Lockers: sizes from the data map, hoppers and comparators, and a numbered lock that only its own key opens. */
+/** Lockers: sizes from data_maps/block/locker_size.json, hoppers and comparators, and a numbered lock that only its own key opens. */
 final class LockerChecks {
     private static final int Y = -60;
     private static final BlockPos PLAIN = new BlockPos(-30, Y, -10);
@@ -45,15 +45,19 @@ final class LockerChecks {
         check("locker.hopper_inserts", left.isEmpty() && plain.getItem(0).is(Items.COBBLESTONE), "left over " + left + ", slot 0 " + plain.getItem(0));
         check("locker.comparator", signal > 0, "signal " + signal + " with one full stack in 27 slots");
 
-        // Only the reinforced locker takes a lock.
+        // Only the reinforced locker takes a lock. 1.20.1 blocks have one use(), which reads the held item.
+        ItemStack held = player.getMainHandItem().copy();
         ItemStack lock = new ItemStack(SlowlightLockers.LOCK.get());
-        lock.set(SlowlightLockers.LOCK_ID.get(), NUMBER);
-        level.getBlockState(PLAIN).useItemOn(lock.copy(), level, player, InteractionHand.MAIN_HAND, hit(PLAIN));
+        SlowlightLockers.setLockId(lock, NUMBER);
+        player.setItemInHand(InteractionHand.MAIN_HAND, lock.copy());
+        level.getBlockState(PLAIN).use(level, player, InteractionHand.MAIN_HAND, hit(PLAIN));
+        player.closeContainer();
         check("locker.plain_takes_no_lock", !plain.isLocked(), "plain locker locked=" + plain.isLocked());
 
         reinforced.itemHandler().insertItem(0, new ItemStack(Items.COBBLESTONE, 64), false);
         BlockState state = level.getBlockState(REINFORCED);
-        state.useItemOn(lock, level, player, InteractionHand.MAIN_HAND, hit(REINFORCED));
+        player.setItemInHand(InteractionHand.MAIN_HAND, lock);
+        state.use(level, player, InteractionHand.MAIN_HAND, hit(REINFORCED));
         check("locker.lock_fits", reinforced.isLocked() && reinforced.guarded(), "locked=" + reinforced.isLocked() + ", lock " + reinforced.lock());
 
         ItemStack refused = reinforced.itemHandler().insertItem(1, new ItemStack(Items.DIRT, 8), false);
@@ -61,18 +65,17 @@ final class LockerChecks {
         check("locker.locked_blocks_hoppers", refused.getCount() == 8 && taken.isEmpty() && reinforced.getItem(0).getCount() == 64,
                 "insert left " + refused + ", extract got " + taken);
 
-        ItemStack held = player.getMainHandItem().copy();
         player.closeContainer();
         ItemStack wrong = new ItemStack(SlowlightLockers.KEY.get());
-        wrong.set(SlowlightLockers.LOCK_ID.get(), NUMBER + 1);
+        SlowlightLockers.setLockId(wrong, NUMBER + 1);
         player.setItemInHand(InteractionHand.MAIN_HAND, wrong);
-        state.useWithoutItem(level, player, hit(REINFORCED));
+        state.use(level, player, InteractionHand.MAIN_HAND, hit(REINFORCED));
         boolean wrongOpened = player.containerMenu instanceof LockerMenu;
         player.closeContainer();
         ItemStack right = new ItemStack(SlowlightLockers.KEY.get());
-        right.set(SlowlightLockers.LOCK_ID.get(), NUMBER);
+        SlowlightLockers.setLockId(right, NUMBER);
         player.setItemInHand(InteractionHand.MAIN_HAND, right);
-        state.useWithoutItem(level, player, hit(REINFORCED));
+        state.use(level, player, InteractionHand.MAIN_HAND, hit(REINFORCED));
         boolean rightOpened = player.containerMenu instanceof LockerMenu;
         player.closeContainer();
         player.setItemInHand(InteractionHand.MAIN_HAND, held);

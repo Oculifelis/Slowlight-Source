@@ -1,25 +1,25 @@
 package dev.slowlight.recipe;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import dev.slowlight.SlowlightWays;
 import java.util.Optional;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.common.crafting.CraftingHelper;
 
 /**
  * What a thing becomes on its way between two Waystones.
@@ -28,13 +28,16 @@ import net.minecraft.world.level.Level;
  * more of the route wins: an exact from and to beats one exact end, which beats {@code any -> any}. Each item sent
  * becomes {@code result}'s count of the result, so a stack of 64 glass becomes 64 Starglass.
  *
+ * <p>1.20.1: matched against a one-slot Container, and the JSON is read by hand. The result may name its item as
+ * {@code "id"} (1.21.1 style) or {@code "item"}.
+ *
  * @param days how long the trip takes; 0 keeps the stone's own pace (about a day, three across dimensions)
  */
-public record TransitRecipe(Ingredient ingredient, ItemStack result, String from, String to, int days)
-        implements Recipe<SingleRecipeInput> {
+public record TransitRecipe(ResourceLocation id, Ingredient ingredient, ItemStack result, String from, String to,
+                            int days) implements Recipe<Container> {
     public static final String ANY = "any";
 
-    /** How closely this recipe fits a trip; -1 when it doesn't. */
+    /** How closely this recipe fits a trip; -1 when it does not. */
     public int fit(ResourceKey<Level> fromDim, ResourceKey<Level> toDim) {
         int a = end(from, fromDim);
         int b = end(to, toDim);
@@ -53,11 +56,10 @@ public record TransitRecipe(Ingredient ingredient, ItemStack result, String from
                                                ResourceKey<Level> fromDim, ResourceKey<Level> toDim) {
         TransitRecipe best = null;
         int bestFit = -1;
-        for (RecipeHolder<TransitRecipe> holder : recipes.getRecipesFor(SlowlightWays.TRANSIT_TYPE.get(),
-                new SingleRecipeInput(stack), level)) {
-            int fit = holder.value().fit(fromDim, toDim);
+        for (TransitRecipe recipe : recipes.getRecipesFor(SlowlightWays.TRANSIT_TYPE.get(), new SimpleContainer(stack), level)) {
+            int fit = recipe.fit(fromDim, toDim);
             if (fit > bestFit) {
-                best = holder.value();
+                best = recipe;
                 bestFit = fit;
             }
         }
@@ -65,12 +67,12 @@ public record TransitRecipe(Ingredient ingredient, ItemStack result, String from
     }
 
     @Override
-    public boolean matches(SingleRecipeInput input, Level level) {
-        return ingredient.test(input.item());
+    public boolean matches(Container input, Level level) {
+        return ingredient.test(input.getItem(0));
     }
 
     @Override
-    public ItemStack assemble(SingleRecipeInput input, HolderLookup.Provider registries) {
+    public ItemStack assemble(Container input, RegistryAccess registries) {
         return result.copy();
     }
 
@@ -85,8 +87,13 @@ public record TransitRecipe(Ingredient ingredient, ItemStack result, String from
     }
 
     @Override
-    public ItemStack getResultItem(HolderLookup.Provider registries) {
+    public ItemStack getResultItem(RegistryAccess registries) {
         return result;
+    }
+
+    @Override
+    public ResourceLocation getId() {
+        return id;
     }
 
     @Override
@@ -109,31 +116,40 @@ public record TransitRecipe(Ingredient ingredient, ItemStack result, String from
     public static class Serializer implements RecipeSerializer<TransitRecipe> {
         public static final Serializer INSTANCE = new Serializer();
 
-        private static final MapCodec<TransitRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-                Ingredient.CODEC_NONEMPTY.fieldOf("ingredient").forGetter(TransitRecipe::ingredient),
-                ItemStack.CODEC.fieldOf("result").forGetter(TransitRecipe::result),
-                Codec.STRING.optionalFieldOf("from", ANY).forGetter(TransitRecipe::from),
-                Codec.STRING.optionalFieldOf("to", ANY).forGetter(TransitRecipe::to),
-                Codec.intRange(0, 365).optionalFieldOf("days", 0).forGetter(TransitRecipe::days)
-        ).apply(instance, TransitRecipe::new));
-
-        private static final StreamCodec<RegistryFriendlyByteBuf, TransitRecipe> STREAM_CODEC = StreamCodec.composite(
-                Ingredient.CONTENTS_STREAM_CODEC, TransitRecipe::ingredient,
-                ItemStack.STREAM_CODEC, TransitRecipe::result,
-                ByteBufCodecs.STRING_UTF8, TransitRecipe::from,
-                ByteBufCodecs.STRING_UTF8, TransitRecipe::to,
-                ByteBufCodecs.VAR_INT, TransitRecipe::days,
-                TransitRecipe::new
-        );
-
         @Override
-        public MapCodec<TransitRecipe> codec() {
-            return CODEC;
+        public TransitRecipe fromJson(ResourceLocation id, JsonObject json) {
+            Ingredient ingredient = Ingredient.fromJson(GsonHelper.getNonNull(json, "ingredient"), false);
+            JsonObject res = GsonHelper.getAsJsonObject(json, "result").deepCopy();
+            if (!res.has("item") && res.has("id")) {
+                res.add("item", res.get("id"));
+                res.remove("id");
+            }
+            ItemStack result = CraftingHelper.getItemStack(res, true, true);
+            String from = GsonHelper.getAsString(json, "from", ANY);
+            String to = GsonHelper.getAsString(json, "to", ANY);
+            int days = GsonHelper.getAsInt(json, "days", 0);
+            if (days < 0 || days > 365) {
+                throw new JsonParseException("days must be 0..365, was " + days);
+            }
+            return new TransitRecipe(id, ingredient, result, from, to, days);
         }
 
         @Override
-        public StreamCodec<RegistryFriendlyByteBuf, TransitRecipe> streamCodec() {
-            return STREAM_CODEC;
+        public TransitRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
+            Ingredient ingredient = Ingredient.fromNetwork(buf);
+            ItemStack result = buf.readItem();
+            String from = buf.readUtf();
+            String to = buf.readUtf();
+            return new TransitRecipe(id, ingredient, result, from, to, buf.readVarInt());
+        }
+
+        @Override
+        public void toNetwork(FriendlyByteBuf buf, TransitRecipe recipe) {
+            recipe.ingredient().toNetwork(buf);
+            buf.writeItem(recipe.result());
+            buf.writeUtf(recipe.from());
+            buf.writeUtf(recipe.to());
+            buf.writeVarInt(recipe.days());
         }
     }
 }

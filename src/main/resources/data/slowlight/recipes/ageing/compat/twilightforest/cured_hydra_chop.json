@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "twilightforest"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "twilightforest:hydra_chop"
+  },
+  "result": {
+    "item": "slowlight:cured_hydra_chop",
+    "count": 1
+  },
+  "days": 5
+}

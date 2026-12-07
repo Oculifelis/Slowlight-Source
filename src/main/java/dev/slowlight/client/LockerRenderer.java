@@ -11,31 +11,31 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.ModelResourceLocation;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.client.event.ModelEvent;
+import net.minecraftforge.client.event.ModelEvent;
 
 /**
  * Draws a locker's door. The carcass is a plain block model; the door is a separate baked model turned on its hinge.
  * A single locker hinges on the viewer's left. In a wide locker the LEFT piece (the one on the viewer's right)
  * hinges on the right, so the pair opens like a wardrobe.
+ *
+ * <p>1.20.1: the door models are registered by plain ResourceLocation, and the wider render box is on
+ * {@link LockerBlockEntity#getRenderBoundingBox()}.
  */
 public class LockerRenderer implements BlockEntityRenderer<LockerBlockEntity> {
-    private static final ModelResourceLocation DOOR = model("block/locker_door");
-    private static final ModelResourceLocation DOOR_MIRRORED = model("block/locker_door_mirrored");
-    private static final ModelResourceLocation REINFORCED_DOOR = model("block/reinforced_locker_door");
-    private static final ModelResourceLocation REINFORCED_DOOR_MIRRORED = model("block/reinforced_locker_door_mirrored");
+    private static final ResourceLocation DOOR = model("block/locker_door");
+    private static final ResourceLocation DOOR_MIRRORED = model("block/locker_door_mirrored");
+    private static final ResourceLocation REINFORCED_DOOR = model("block/reinforced_locker_door");
+    private static final ResourceLocation REINFORCED_DOOR_MIRRORED = model("block/reinforced_locker_door_mirrored");
 
     public LockerRenderer(BlockEntityRendererProvider.Context context) {
     }
 
-    private static ModelResourceLocation model(String path) {
-        return ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, path));
+    private static ResourceLocation model(String path) {
+        return new ResourceLocation(Slowlight.MOD_ID, path);
     }
 
     public static void registerModels(ModelEvent.RegisterAdditional event) {
@@ -56,7 +56,7 @@ public class LockerRenderer implements BlockEntityRenderer<LockerBlockEntity> {
         float open = 1.0F - be.openness(partialTick);
         open = 1.0F - open * open * open;
         Minecraft mc = Minecraft.getInstance();
-        ModelResourceLocation name = block.lockable()
+        ResourceLocation name = block.lockable()
                 ? (mirrored ? REINFORCED_DOOR_MIRRORED : REINFORCED_DOOR)
                 : (mirrored ? DOOR_MIRRORED : DOOR);
         BakedModel model = mc.getModelManager().getModel(name);
@@ -73,11 +73,5 @@ public class LockerRenderer implements BlockEntityRenderer<LockerBlockEntity> {
         mc.getBlockRenderer().getModelRenderer().renderModel(pose.last(), buffers.getBuffer(Sheets.cutoutBlockSheet()),
                 null, model, 1.0F, 1.0F, 1.0F, light, overlay);
         pose.popPose();
-    }
-
-    @Override
-    public AABB getRenderBoundingBox(LockerBlockEntity be) {
-        BlockPos p = be.getBlockPos();
-        return new AABB(p.getX() - 1, p.getY(), p.getZ() - 1, p.getX() + 2, p.getY() + 2, p.getZ() + 2);
     }
 }

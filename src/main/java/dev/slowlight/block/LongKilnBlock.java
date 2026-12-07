@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightBlockEntities;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -41,7 +40,6 @@ import java.util.Map;
  * plain and sneaking clicks) works as on the Patient Kiln.
  */
 public class LongKilnBlock extends PatientKilnBlock {
-    public static final MapCodec<LongKilnBlock> CODEC = simpleCodec(LongKilnBlock::new);
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
     /** Floor of the door arch, in pixels. The renderer stands the finished work here. */
@@ -53,7 +51,7 @@ public class LongKilnBlock extends PatientKilnBlock {
     static {
         for (Direction d : Direction.Plane.HORIZONTAL) {
             VoxelShape body = Shapes.or(box(d, 0, 0, 0, 16, 10, 16), box(d, 2, 10, 0, 14, 13, 16),
-                    box(d, 4, 13, 0, 12, 14, 16), box(d, 6, 10, 6, 10, 16, 10));
+                    box(d, 4, 13, 0, 12, 14, 16), box(d, 6, 10, 11, 10, 16, 15));
             SEALED.put(d, body);
             OPEN.put(d, Shapes.join(body, box(d, 5, 2, 0, 11, 9, 5), BooleanOp.ONLY_FIRST));
         }
@@ -74,10 +72,6 @@ public class LongKilnBlock extends PatientKilnBlock {
         registerDefaultState(stateDefinition.any().setValue(WORKING, false).setValue(FACING, Direction.NORTH));
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -92,17 +86,17 @@ public class LongKilnBlock extends PatientKilnBlock {
     }
 
     @Override
-    protected BlockState rotate(BlockState state, Rotation rotation) {
+    public BlockState rotate(BlockState state, Rotation rotation) {
         return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
     @Override
-    protected BlockState mirror(BlockState state, Mirror mirror) {
+    public BlockState mirror(BlockState state, Mirror mirror) {
         return state.rotate(mirror.getRotation(state.getValue(FACING)));
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return (state.getValue(WORKING) ? SEALED : OPEN).get(state.getValue(FACING));
     }
 
@@ -134,7 +128,7 @@ public class LongKilnBlock extends PatientKilnBlock {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("block.slowlight.long_kiln.tip").withStyle(ChatFormatting.GRAY));
     }
 }

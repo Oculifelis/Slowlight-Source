@@ -15,7 +15,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeHolder;
 
 import java.util.List;
 
@@ -24,7 +23,7 @@ import java.util.List;
 public class SlowlightJeiPlugin implements IModPlugin {
     @Override
     public ResourceLocation getPluginUid() {
-        return ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "jei");
+        return new ResourceLocation(Slowlight.MOD_ID, "jei");
     }
 
     @Override
@@ -46,7 +45,7 @@ public class SlowlightJeiPlugin implements IModPlugin {
         if (level == null) {
             return;
         }
-        List<RecipeHolder<AgeingRecipe>> recipes =
+        List<AgeingRecipe> recipes =
                 level.getRecipeManager().getAllRecipesFor(SlowlightRecipes.AGEING_TYPE.get());
         registration.addRecipes(AgeingRecipeCategory.TYPE, recipes);
         registration.addRecipes(TransitRecipeCategory.TYPE,

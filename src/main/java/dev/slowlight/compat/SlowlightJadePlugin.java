@@ -41,7 +41,7 @@ import snownee.jade.api.config.IPluginConfig;
  */
 @WailaPlugin
 public class SlowlightJadePlugin implements IWailaPlugin {
-    private static final ResourceLocation KILN = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "patient_kiln");
+    private static final ResourceLocation KILN = new ResourceLocation(Slowlight.MOD_ID, "patient_kiln");
 
     @Override
     public void register(IWailaCommonRegistration registration) {
@@ -71,7 +71,7 @@ public class SlowlightJadePlugin implements IWailaPlugin {
         @Override
         public void appendServerData(CompoundTag data, BlockAccessor accessor) {
             if (accessor.getBlockEntity() instanceof PatientKilnBlockEntity kiln) {
-                data.putString("SlowlightStatus", Component.Serializer.toJson(kiln.status(), accessor.getLevel().registryAccess()));
+                data.putString("SlowlightStatus", Component.Serializer.toJson(kiln.status()));
                 ItemStack working = kiln.working();
                 if (!working.isEmpty()) {
                     data.putString("SlowlightWorking", working.getHoverName().getString());
@@ -87,8 +87,7 @@ public class SlowlightJadePlugin implements IWailaPlugin {
                         data.getString("SlowlightWorking")));
             }
             if (data.contains("SlowlightStatus")) {
-                Component status = Component.Serializer.fromJson(
-                        data.getString("SlowlightStatus"), accessor.getLevel().registryAccess());
+                Component status = Component.Serializer.fromJson(data.getString("SlowlightStatus"));
                 if (status != null) {
                     tooltip.add(status);
                 }
@@ -112,7 +111,7 @@ public class SlowlightJadePlugin implements IWailaPlugin {
         private final ResourceLocation uid;
 
         StatusProvider(String name) {
-            uid = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, name);
+            uid = new ResourceLocation(Slowlight.MOD_ID, name);
         }
 
         @Override
@@ -130,7 +129,7 @@ public class SlowlightJadePlugin implements IWailaPlugin {
             }
             ListTag out = new ListTag();
             for (Component line : lines) {
-                out.add(StringTag.valueOf(Component.Serializer.toJson(line, accessor.getLevel().registryAccess())));
+                out.add(StringTag.valueOf(Component.Serializer.toJson(line)));
             }
             if (!out.isEmpty()) {
                 data.put("SlowlightLines", out);
@@ -141,7 +140,7 @@ public class SlowlightJadePlugin implements IWailaPlugin {
         public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
             CompoundTag data = accessor.getServerData();
             for (Tag line : data.getList("SlowlightLines", Tag.TAG_STRING)) {
-                Component c = Component.Serializer.fromJson(line.getAsString(), accessor.getLevel().registryAccess());
+                Component c = Component.Serializer.fromJson(line.getAsString());
                 if (c != null) {
                     tooltip.add(c);
                 }

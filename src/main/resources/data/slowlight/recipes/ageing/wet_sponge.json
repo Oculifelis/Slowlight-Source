@@ -1,0 +1,14 @@
+{
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "minecraft:sponge"
+  },
+  "result": {
+    "item": "minecraft:wet_sponge",
+    "count": 1
+  },
+  "days": 1,
+  "condition": {
+    "weather": "rain"
+  }
+}

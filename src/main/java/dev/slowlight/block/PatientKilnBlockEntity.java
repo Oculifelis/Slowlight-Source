@@ -5,7 +5,6 @@ import dev.slowlight.SlowlightRecipes;
 import dev.slowlight.recipe.AgeingRecipe;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
@@ -14,15 +13,17 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.wrapper.RangedWrapper;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
+import net.minecraftforge.items.ItemStackHandler;
+import net.minecraftforge.items.wrapper.RangedWrapper;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -54,7 +55,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
      * input changes (see {@code onContentsChanged}) and re-checked occasionally in case a datapack
      * reload has moved the ground underneath it.
      */
-    private @Nullable RecipeHolder<AgeingRecipe> cached;
+    private @Nullable AgeingRecipe cached;
 
     private long lastInputChange;
 
@@ -123,11 +124,11 @@ public class PatientKilnBlockEntity extends BlockEntity {
      * changes nothing, when there is nowhere to put the result; the batch then keeps until there is.
      */
     protected boolean finish(Level level, AgeingRecipe recipe, ItemStack input) {
-        ItemStack result = recipe.assemble(new SingleRecipeInput(input), level.registryAccess());
+        ItemStack result = recipe.assemble(new SimpleContainer(input), level.registryAccess());
         ItemStack existing = items.getStackInSlot(OUTPUT);
         if (existing.isEmpty()) {
             items.setStackInSlot(OUTPUT, result);
-        } else if (ItemStack.isSameItemSameComponents(existing, result)
+        } else if (ItemStack.isSameItemSameTags(existing, result)
                 && existing.getCount() + result.getCount() <= existing.getMaxStackSize()) {
             existing.grow(result.getCount());
             setChanged();
@@ -151,7 +152,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
             if (there.isEmpty()) {
                 items.setStackInSlot(slot, remainder);
                 remainder = ItemStack.EMPTY;
-            } else if (ItemStack.isSameItemSameComponents(there, remainder)) {
+            } else if (ItemStack.isSameItemSameTags(there, remainder)) {
                 int n = Math.min(remainder.getCount(), there.getMaxStackSize() - there.getCount());
                 there.grow(n);
                 remainder.shrink(n);
@@ -165,14 +166,14 @@ public class PatientKilnBlockEntity extends BlockEntity {
     }
 
     /** The recipe this item ages by, if any. */
-    protected Optional<RecipeHolder<AgeingRecipe>> recipeFor(ItemStack stack) {
+    protected Optional<AgeingRecipe> recipeFor(ItemStack stack) {
         if (level == null || stack.isEmpty()) {
             return Optional.empty();
         }
         // A recipe made for this dimension comes before the everywhere one for the same item.
-        List<RecipeHolder<AgeingRecipe>> found = level.getRecipeManager()
-                .getRecipesFor(SlowlightRecipes.AGEING_TYPE.get(), new SingleRecipeInput(stack), level);
-        return found.stream().filter(h -> h.value().condition().dimension().isPresent()).findFirst()
+        List<AgeingRecipe> found = level.getRecipeManager()
+                .getRecipesFor(SlowlightRecipes.AGEING_TYPE.get(), new SimpleContainer(stack), level);
+        return found.stream().filter(h -> h.condition().dimension().isPresent()).findFirst()
                 .or(() -> found.stream().findFirst());
     }
 
@@ -265,9 +266,9 @@ public class PatientKilnBlockEntity extends BlockEntity {
             return Component.translatable("block.slowlight.patient_kiln.unknown");
         }
         if (!conditionHolds) {
-            Optional<RecipeHolder<AgeingRecipe>> recipe = recipeFor(items.getStackInSlot(INPUT));
+            Optional<AgeingRecipe> recipe = recipeFor(items.getStackInSlot(INPUT));
             if (recipe.isPresent()) {
-                return Component.translatable("block.slowlight.patient_kiln.paused", recipe.get().value().condition().describe());
+                return Component.translatable("block.slowlight.patient_kiln.paused", recipe.get().condition().describe());
             }
         }
         long left = needed - (level.getGameTime() - startedAt);
@@ -342,13 +343,12 @@ public class PatientKilnBlockEntity extends BlockEntity {
             return;
         }
 
-        RecipeHolder<AgeingRecipe> holder = kiln.recipeFor(input, level);
-        if (holder == null) {
+        AgeingRecipe recipe = kiln.recipeFor(input, level);
+        if (recipe == null) {
             kiln.stop(level, pos, state);
             return;
         }
 
-        AgeingRecipe recipe = holder.value();
         if (kiln.startedAt < 0L) {
             if (!kiln.readyToStart(level)) {
                 return;
@@ -399,7 +399,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
         }
     }
 
-    private @Nullable RecipeHolder<AgeingRecipe> recipeFor(ItemStack input, Level level) {
+    private @Nullable AgeingRecipe recipeFor(ItemStack input, Level level) {
         // Re-check every ten seconds even when nothing has changed, so a /reload that alters or
         // removes a recipe is noticed rather than waiting out a stale one.
         if (cached != null && level.getGameTime() % 200L != 0L) {
@@ -424,7 +424,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
             // The lid going on is a heavy wooden thunk with a clink of the clay rim; coming off, a lighter lift.
             if (working) {
                 level.playSound(null, pos, dev.slowlight.SlowlightSounds.KILN_SEAL.get(), SoundSource.BLOCKS, 0.8F, 1.0F);
-                level.playSound(null, pos, net.minecraft.sounds.SoundEvents.DECORATED_POT_INSERT, SoundSource.BLOCKS, 0.35F, 0.7F);
+                level.playSound(null, pos, net.minecraft.sounds.SoundEvents.DECORATED_POT_PLACE, SoundSource.BLOCKS, 0.35F, 0.7F);
             } else {
                 level.playSound(null, pos, dev.slowlight.SlowlightSounds.KILN_OPEN.get(), SoundSource.BLOCKS, 0.8F, 1.0F);
             }
@@ -437,9 +437,9 @@ public class PatientKilnBlockEntity extends BlockEntity {
     // ---- saving -------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        tag.put("Items", items.serializeNBT(registries));
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        tag.put("Items", items.serializeNBT());
         tag.putLong("StartedAt", startedAt);
         tag.putLong("Needed", needed);
         tag.putBoolean("Paused", !conditionHolds);
@@ -448,10 +448,10 @@ public class PatientKilnBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    public void load(CompoundTag tag) {
+        super.load(tag);
         if (tag.contains("Items")) {
-            items.deserializeNBT(registries, tag.getCompound("Items"));
+            items.deserializeNBT(tag.getCompound("Items"));
         }
         startedAt = tag.contains("StartedAt") ? tag.getLong("StartedAt") : -1L;
         needed = tag.getLong("Needed");
@@ -461,12 +461,35 @@ public class PatientKilnBlockEntity extends BlockEntity {
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        return saveWithoutMetadata(registries);
+    public CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
     }
 
     @Override
     public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    // ---- capabilities (1.20.1: the block entity hands them out itself) ------------------------------------------
+
+    private final LazyOptional<IItemHandler> capAll = LazyOptional.of(() -> getItemHandler(null));
+    private final LazyOptional<IItemHandler> capTop = LazyOptional.of(() -> getItemHandler(Direction.UP));
+    private final LazyOptional<IItemHandler> capBottom = LazyOptional.of(() -> getItemHandler(Direction.DOWN));
+
+    /** The kiln takes work from above and gives it up below, so a Create funnel or a plain hopper can tend it. */
+    @Override
+    public <T> LazyOptional<T> getCapability(Capability<T> cap, @Nullable Direction side) {
+        if (cap == ForgeCapabilities.ITEM_HANDLER) {
+            return (side == null ? capAll : side == Direction.DOWN ? capBottom : capTop).cast();
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        capAll.invalidate();
+        capTop.invalidate();
+        capBottom.invalidate();
     }
 }

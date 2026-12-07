@@ -13,24 +13,22 @@ import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.npc.VillagerTrades;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;
-import net.neoforged.neoforge.event.village.VillagerTradesEvent;
-import net.neoforged.neoforge.event.village.WandererTradesEvent;
+import net.minecraftforge.event.AddReloadListenerEvent;
+import net.minecraftforge.event.village.VillagerTradesEvent;
+import net.minecraftforge.event.village.WandererTradesEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
- * Potter and wandering-trader trades, read from {@code data/<ns>/slowlight_trades/*.json}. NeoForge re-posts the trade
- * events after every data load, so a datapack change shows up on the next {@code /reload} for traders that restock.
+ * Potter and wandering-trader trades, read from {@code data/<ns>/slowlight_trades/*.json}. Forge 1.20.1 builds the trade
+ * lists once as the server starts, so a datapack change applies the next time the world loads.
  */
-@EventBusSubscriber(modid = Slowlight.MOD_ID)
+@Mod.EventBusSubscriber(modid = Slowlight.MOD_ID)
 public final class SlowlightTrades extends SimpleJsonResourceReloadListener {
     public static final String POTTER = "slowlight:potter";
     public static final String WANDERER = "minecraft:wandering_trader";
@@ -40,10 +38,8 @@ public final class SlowlightTrades extends SimpleJsonResourceReloadListener {
                         List<Item> gives, int givesCount, int maxUses, int xp, float priceMultiplier) {
         public MerchantOffer offer(net.minecraft.util.RandomSource random) {
             Item item = gives.get(gives.size() == 1 ? 0 : random.nextInt(gives.size()));
-            ItemCost a = new ItemCost(wants.getItem(), wants.getCount());
-            Optional<ItemCost> b = wantsAlso.isEmpty() ? Optional.empty()
-                    : Optional.of(new ItemCost(wantsAlso.getItem(), wantsAlso.getCount()));
-            return new MerchantOffer(a, b, new ItemStack(item, givesCount), maxUses, xp, priceMultiplier);
+            return new MerchantOffer(wants.copy(), wantsAlso.copy(), new ItemStack(item, givesCount), maxUses, xp,
+                    priceMultiplier);
         }
 
         public VillagerTrades.ItemListing listing() {
@@ -117,17 +113,17 @@ public final class SlowlightTrades extends SimpleJsonResourceReloadListener {
     }
 
     private static Item item(String id) {
-        return BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id))
+        return BuiltInRegistries.ITEM.getOptional(new ResourceLocation(id))
                 .orElseThrow(() -> new JsonParseException("unknown item " + id));
     }
 
     @SubscribeEvent
-    static void addListener(AddReloadListenerEvent event) {
+    public static void addListener(AddReloadListenerEvent event) {
         event.addListener(new SlowlightTrades());
     }
 
     @SubscribeEvent
-    static void villagerTrades(VillagerTradesEvent event) {
+    public static void villagerTrades(VillagerTradesEvent event) {
         if (event.getType() != SlowlightVillagers.POTTER.get()) {
             return;
         }
@@ -139,7 +135,7 @@ public final class SlowlightTrades extends SimpleJsonResourceReloadListener {
     }
 
     @SubscribeEvent
-    static void wandererTrades(WandererTradesEvent event) {
+    public static void wandererTrades(WandererTradesEvent event) {
         for (Trade t : trades) {
             if (t.trader().equals(WANDERER)) {
                 (t.level() == 2 ? event.getRareTrades() : event.getGenericTrades()).add(t.listing());

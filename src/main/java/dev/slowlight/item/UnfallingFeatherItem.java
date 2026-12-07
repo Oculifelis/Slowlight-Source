@@ -13,12 +13,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.ModList;
 
 /**
  * A feather that came back from the End lighter than it left. Carried, it lets you drift down instead of falling;
  * sneak to drop as usual. With Curios installed it has to be worn in the charm slot instead.
+ *
+ * <p>1.20.1: Curios hands its inventory back as a LazyOptional rather than an Optional; both are understood.
  */
 public class UnfallingFeatherItem extends Item {
     private static Method curiosInventory;
@@ -30,8 +32,11 @@ public class UnfallingFeatherItem extends Item {
     }
 
     /** Hooked to the game bus from {@link dev.slowlight.SlowlightWays}. */
-    public static void tick(PlayerTickEvent.Post event) {
-        Player player = event.getEntity();
+    public static void tick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        Player player = event.player;
         if (player.level().isClientSide || player.onGround() || player.isCrouching() || player.isFallFlying()
                 || player.getAbilities().flying || player.getDeltaMovement().y > -0.2D) {
             return;
@@ -75,8 +80,16 @@ public class UnfallingFeatherItem extends Item {
             if (curiosInventory == null) {
                 return null;
             }
-            Optional<?> inv = (Optional<?>) curiosInventory.invoke(null, entity);
-            return inv.isPresent() && ((Optional<?>) findFirstCurio.invoke(inv.get(), item)).isPresent();
+            Object got = curiosInventory.invoke(null, entity);
+            Object inv;
+            if (got instanceof Optional<?> opt) {
+                inv = opt.orElse(null);
+            } else if (got instanceof net.minecraftforge.common.util.LazyOptional<?> lazy) {
+                inv = lazy.resolve().orElse(null);
+            } else {
+                return null;
+            }
+            return inv != null && ((Optional<?>) findFirstCurio.invoke(inv, item)).isPresent();
         } catch (ReflectiveOperationException | ClassCastException | LinkageError e) {
             curiosInventory = null;
             return null;
@@ -84,7 +97,7 @@ public class UnfallingFeatherItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @javax.annotation.Nullable net.minecraft.world.level.Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable(ModList.get().isLoaded("curios")
                 ? "item.slowlight.unfalling_feather.tip_curios" : "item.slowlight.unfalling_feather.tip")
                 .withStyle(ChatFormatting.GRAY));

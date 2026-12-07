@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "aerialhell"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "aerialhell:stellar_sugar_cane"
+  },
+  "result": {
+    "item": "slowlight:stellar_rock_sugar",
+    "count": 1
+  },
+  "days": 3
+}

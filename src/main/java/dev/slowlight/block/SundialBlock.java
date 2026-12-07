@@ -1,6 +1,7 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
+import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -34,7 +35,6 @@ import java.util.List;
  * reads nothing. It is the quiet daytime twin of the Sandglass: one counts days, this one the hours of one.
  */
 public class SundialBlock extends HorizontalDirectionalBlock {
-    public static final MapCodec<SundialBlock> CODEC = simpleCodec(SundialBlock::new);
 
     /** What the shadow says, 0 to 15, kept in the state so a comparator reads it without any work. */
     public static final IntegerProperty HOUR = IntegerProperty.create("hour", 0, 15);
@@ -49,10 +49,6 @@ public class SundialBlock extends HorizontalDirectionalBlock {
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(HOUR, 0));
     }
 
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -65,7 +61,7 @@ public class SundialBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
     }
 
@@ -82,14 +78,14 @@ public class SundialBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moved) {
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moved) {
         if (!level.isClientSide && !old.is(this)) {
             level.scheduleTick(pos, this, 1);
         }
     }
 
     @Override
-    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+    public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         int hour = reading(level, pos);
         if (hour != state.getValue(HOUR)) {
             level.setBlock(pos, state.setValue(HOUR, hour), 3);
@@ -98,7 +94,12 @@ public class SundialBlock extends HorizontalDirectionalBlock {
         level.scheduleTick(pos, this, CHECK_TICKS);
     }
 
+    /** 1.20.1's single click handler, split as 1.21 splits it (see {@link ItemInteractionResult}). */
     @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        return hand == InteractionHand.MAIN_HAND ? useWithoutItem(state, level, pos, player, hit) : InteractionResult.PASS;
+    }
+
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (!level.isClientSide) {
             int hour = reading(level, pos);
@@ -110,17 +111,17 @@ public class SundialBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected boolean hasAnalogOutputSignal(BlockState state) {
+    public boolean hasAnalogOutputSignal(BlockState state) {
         return true;
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
         return state.getValue(HOUR);
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, @Nullable BlockGetter level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("block.slowlight.sundial.tip").withStyle(ChatFormatting.GRAY));
     }
 }

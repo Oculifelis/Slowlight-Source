@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:faded_gloamwood_planks_diagonal_stripes"
+  },
+  "result": "slowlight:faded_gloamwood_planks_diagonal_stripes_slab",
+  "count": 2
+}

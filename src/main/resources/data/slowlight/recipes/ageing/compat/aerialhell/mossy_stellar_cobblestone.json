@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "aerialhell"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "aerialhell:stellar_cobblestone"
+  },
+  "result": {
+    "item": "aerialhell:mossy_stellar_cobblestone",
+    "count": 1
+  },
+  "days": 4
+}

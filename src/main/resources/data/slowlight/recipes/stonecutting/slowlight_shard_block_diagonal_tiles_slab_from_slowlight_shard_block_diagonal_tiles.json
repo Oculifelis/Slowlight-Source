@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:slowlight_shard_block_diagonal_tiles"
+  },
+  "result": "slowlight:slowlight_shard_block_diagonal_tiles_slab",
+  "count": 2
+}

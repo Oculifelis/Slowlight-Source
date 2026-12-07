@@ -1,0 +1,17 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "twilightforest"
+    }
+  ],
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "twilightforest:torchberries"
+  },
+  "result": {
+    "item": "slowlight:torchberry_preserve",
+    "count": 1
+  },
+  "days": 4
+}

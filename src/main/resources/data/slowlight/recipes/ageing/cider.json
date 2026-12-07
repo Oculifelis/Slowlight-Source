@@ -1,0 +1,12 @@
+{
+  "type": "slowlight:ageing",
+  "ingredient": {
+    "item": "minecraft:apple"
+  },
+  "result": {
+    "item": "slowlight:cider",
+    "count": 1
+  },
+  "days": 4,
+  "cellar_days": 3
+}

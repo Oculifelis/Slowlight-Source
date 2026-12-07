@@ -14,13 +14,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.crafting.RecipeHolder;
 
 /** The Waystone's page in a recipe browser: what is sent, what arrives, and between which dimensions. */
-public class TransitRecipeCategory implements IRecipeCategory<RecipeHolder<TransitRecipe>> {
-    public static final RecipeType<RecipeHolder<TransitRecipe>> TYPE =
-            RecipeType.createRecipeHolderType(ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "transit"));
+public class TransitRecipeCategory implements IRecipeCategory<TransitRecipe> {
+    public static final RecipeType<TransitRecipe> TYPE =
+            RecipeType.create(Slowlight.MOD_ID, "transit", TransitRecipe.class);
 
     private static final int WIDTH = 120;
     private static final int HEIGHT = 58;
@@ -36,7 +34,7 @@ public class TransitRecipeCategory implements IRecipeCategory<RecipeHolder<Trans
     }
 
     @Override
-    public RecipeType<RecipeHolder<TransitRecipe>> getRecipeType() {
+    public RecipeType<TransitRecipe> getRecipeType() {
         return TYPE;
     }
 
@@ -61,18 +59,16 @@ public class TransitRecipeCategory implements IRecipeCategory<RecipeHolder<Trans
     }
 
     @Override
-    public void setRecipe(IRecipeLayoutBuilder builder, RecipeHolder<TransitRecipe> holder, IFocusGroup focuses) {
-        TransitRecipe recipe = holder.value();
+    public void setRecipe(IRecipeLayoutBuilder builder, TransitRecipe recipe, IFocusGroup focuses) {
         builder.addInputSlot(1, 9).addIngredients(recipe.ingredient());
         builder.addOutputSlot(99, 9).addItemStack(recipe.result());
     }
 
     @Override
-    public void draw(RecipeHolder<TransitRecipe> holder, IRecipeSlotsView slots, GuiGraphics graphics, double mouseX, double mouseY) {
+    public void draw(TransitRecipe recipe, IRecipeSlotsView slots, GuiGraphics graphics, double mouseX, double mouseY) {
         slot.draw(graphics, 0, 8);
         slot.draw(graphics, 98, 8);
         arrow.draw(graphics, 48, 9);
-        TransitRecipe recipe = holder.value();
         Font font = Minecraft.getInstance().font;
         Component route = Component.translatable("slowlight.jei.route", place(recipe.from()), place(recipe.to()));
         int y = 30;

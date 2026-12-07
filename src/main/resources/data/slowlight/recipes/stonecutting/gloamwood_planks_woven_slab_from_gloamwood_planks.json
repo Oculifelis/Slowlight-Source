@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:gloamwood_planks"
+  },
+  "result": "slowlight:gloamwood_planks_woven_slab",
+  "count": 2
+}

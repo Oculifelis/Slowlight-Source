@@ -1,14 +1,12 @@
 package dev.slowlight.locker;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.slowlight.SlowlightLockers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -17,7 +15,6 @@ import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -45,6 +42,7 @@ import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -54,12 +52,10 @@ import java.util.List;
  * A locker: two blocks tall. The lower half holds the block entity and the upper half passes clicks down to it.
  * TYPE pairs two lockers side by side the way chests pair, with the same meaning as on a chest: a LEFT locker
  * has its partner on its facing's clockwise side.
+ *
+ * <p>1.20.1: one {@code use} method handles both setting a lock and opening.
  */
 public class LockerBlock extends BaseEntityBlock {
-    public static final MapCodec<LockerBlock> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            Codec.BOOL.fieldOf("lockable").forGetter(b -> b.lockable),
-            propertiesCodec()
-    ).apply(i, LockerBlock::new));
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
     public static final EnumProperty<ChestType> TYPE = BlockStateProperties.CHEST_TYPE;
@@ -73,17 +69,12 @@ public class LockerBlock extends BaseEntityBlock {
                 .setValue(HALF, DoubleBlockHalf.LOWER).setValue(TYPE, ChestType.SINGLE));
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
-
     public boolean lockable() {
         return lockable;
     }
 
     @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+    public void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, HALF, TYPE);
     }
 
@@ -129,7 +120,7 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction dir, BlockState neighbour, LevelAccessor level,
+    public BlockState updateShape(BlockState state, Direction dir, BlockState neighbour, LevelAccessor level,
                                      BlockPos pos, BlockPos neighbourPos) {
         boolean lower = state.getValue(HALF) == DoubleBlockHalf.LOWER;
         if (lower && dir == Direction.UP) {
@@ -158,7 +149,7 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+    public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         // In creative the lower half would otherwise drop the locker when the upper half is broken.
         if (!level.isClientSide && player.isCreative() && state.getValue(HALF) == DoubleBlockHalf.UPPER) {
             BlockPos below = pos.below();
@@ -168,11 +159,11 @@ public class LockerBlock extends BaseEntityBlock {
                 level.levelEvent(player, 2001, below, Block.getId(lower));
             }
         }
-        return super.playerWillDestroy(level, pos, state, player);
+        super.playerWillDestroy(level, pos, state, player);
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
         if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof LockerBlockEntity be) {
             Containers.dropContents(level, pos, be);
             Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), be.takeLock());
@@ -182,12 +173,12 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected BlockState rotate(BlockState state, Rotation rotation) {
+    public BlockState rotate(BlockState state, Rotation rotation) {
         return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
     @Override
-    protected BlockState mirror(BlockState state, Mirror mirror) {
+    public BlockState mirror(BlockState state, Mirror mirror) {
         BlockState rotated = state.rotate(mirror.getRotation(state.getValue(FACING)));
         return mirror == Mirror.NONE ? rotated : rotated.setValue(TYPE, rotated.getValue(TYPE).getOpposite());
     }
@@ -195,7 +186,7 @@ public class LockerBlock extends BaseEntityBlock {
     // --- block entity ---
 
     @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
 
@@ -213,7 +204,7 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+    public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (level.getBlockEntity(pos) instanceof LockerBlockEntity be) {
             be.recheckOpen();
         }
@@ -255,7 +246,7 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
+    public float getDestroyProgress(BlockState state, Player player, BlockGetter level, BlockPos pos) {
         LockerBlockEntity be = entity(level, state, pos);
         if (be != null && be.guarded() && !player.isCreative()) {
             return 0.0F;
@@ -270,35 +261,29 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
-                                              InteractionHand hand, BlockHitResult hit) {
-        if (!lockable || !stack.is(SlowlightLockers.LOCK.get())) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        }
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
+                                 BlockHitResult hit) {
+        ItemStack stack = player.getItemInHand(hand);
         LockerBlockEntity be = entity(level, state, pos);
-        if (be == null || be.isLocked()) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
-        }
-        if (!stack.has(SlowlightLockers.LOCK_ID.get())) {
-            if (!level.isClientSide) {
-                player.displayClientMessage(Component.translatable("message.slowlight.lock_blank"), true);
+        if (lockable && stack.is(SlowlightLockers.LOCK.get()) && be != null && !be.isLocked()) {
+            if (SlowlightLockers.lockId(stack) == null) {
+                if (!level.isClientSide) {
+                    player.displayClientMessage(Component.translatable("message.slowlight.lock_blank"), true);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
             }
-            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            if (!level.isClientSide) {
+                be.setLock(stack.copyWithCount(1));
+                if (!player.getAbilities().instabuild) {
+                    stack.shrink(1);
+                }
+                level.playSound(null, be.getBlockPos().above(), SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.6F, 1.3F);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if (!level.isClientSide) {
-            be.setLock(stack.copyWithCount(1));
-            stack.consume(1, player);
-            level.playSound(null, be.getBlockPos().above(), SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.6F, 1.3F);
-        }
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
-    }
-
-    @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
         }
-        LockerBlockEntity be = entity(level, state, pos);
         if (be == null) {
             return InteractionResult.CONSUME;
         }
@@ -341,7 +326,8 @@ public class LockerBlock extends BaseEntityBlock {
         int columns = size.columns();
         int totalRows = rows;
         Container shown = container;
-        player.openMenu(new SimpleMenuProvider((id, inv, p) -> new LockerMenu(id, inv, shown, columns, totalRows), title),
+        NetworkHooks.openScreen((ServerPlayer) player,
+                new SimpleMenuProvider((id, inv, p) -> new LockerMenu(id, inv, shown, columns, totalRows), title),
                 buf -> {
                     buf.writeVarInt(columns);
                     buf.writeVarInt(totalRows);
@@ -351,12 +337,12 @@ public class LockerBlock extends BaseEntityBlock {
     // --- comparators ---
 
     @Override
-    protected boolean hasAnalogOutputSignal(BlockState state) {
+    public boolean hasAnalogOutputSignal(BlockState state) {
         return true;
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
         return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(lowerPos(state, pos)));
     }
 }

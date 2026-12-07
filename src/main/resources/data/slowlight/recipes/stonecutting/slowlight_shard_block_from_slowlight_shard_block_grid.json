@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:slowlight_shard_block_grid"
+  },
+  "result": "slowlight:slowlight_shard_block",
+  "count": 1
+}

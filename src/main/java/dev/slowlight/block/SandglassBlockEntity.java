@@ -3,14 +3,13 @@ package dev.slowlight.block;
 import dev.slowlight.Slowlight;
 import dev.slowlight.SlowlightBlockEntities;
 import dev.slowlight.recipe.AgeingRecipe;
-import net.minecraft.advancements.AdvancementHolder;
+import net.minecraft.advancements.Advancement;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,7 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class SandglassBlockEntity extends BlockEntity {
     public static final int MAX_DAYS = 7;
-    private static final ResourceLocation FULL_WEEK = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "sandglass_week");
+    private static final ResourceLocation FULL_WEEK = new ResourceLocation(Slowlight.MOD_ID, "sandglass_week");
 
     /** Days per turn, 1 to 7; 0 when it has never been set and stands idle. */
     private int days;
@@ -47,7 +46,7 @@ public class SandglassBlockEntity extends BlockEntity {
 
     /**
      * Client side, for the renderer: how much of this turn's sand is still on top, from 1 just turned to 0 run out,
-     * read from the clock every frame so the sand sinks a hair at a time (the reviewer 2026-11-16). Where days cannot be
+     * read from the clock every frame so the sand sinks a hair at a time. Where days cannot be
      * kept it follows the tumbling SAND state instead. -1 when the glass is idle.
      */
     public float sandOnTop(float partialTick) {
@@ -163,7 +162,7 @@ public class SandglassBlockEntity extends BlockEntity {
         level.updateNeighbourForOutputSignal(pos, state.getBlock());
         level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 0.8F, 0.6F);
         if (days == MAX_DAYS && level instanceof ServerLevel server) {
-            AdvancementHolder week = server.getServer().getAdvancements().get(FULL_WEEK);
+            Advancement week = server.getServer().getAdvancements().getAdvancement(FULL_WEEK);
             if (week != null) {
                 for (ServerPlayer player : server.getPlayers(p -> p.blockPosition().closerThan(pos, 32.0D))) {
                     player.getAdvancements().award(week, "turned");
@@ -173,11 +172,8 @@ public class SandglassBlockEntity extends BlockEntity {
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
-        CompoundTag tag = super.getUpdateTag(registries);
-        tag.putInt("Days", days);
-        tag.putLong("StartedAt", startedAt);
-        return tag;
+    public CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
     }
 
     @Override
@@ -186,15 +182,15 @@ public class SandglassBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
         tag.putInt("Days", days);
         tag.putLong("StartedAt", startedAt);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    public void load(CompoundTag tag) {
+        super.load(tag);
         days = tag.getInt("Days");
         startedAt = tag.contains("StartedAt") ? tag.getLong("StartedAt") : -1L;
     }

@@ -23,7 +23,7 @@ public class MeadItem extends Item {
     }
 
     @Override
-    public int getUseDuration(ItemStack stack, LivingEntity entity) {
+    public int getUseDuration(ItemStack stack) {
         return 32;
     }
 
@@ -35,7 +35,7 @@ public class MeadItem extends Item {
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
         ItemStack remainder = super.finishUsingItem(stack, level, entity);
-        if (entity instanceof Player player && player.hasInfiniteMaterials()) {
+        if (entity instanceof Player player && player.getAbilities().instabuild) {
             return remainder;
         }
         if (remainder.isEmpty()) {

@@ -1,13 +1,13 @@
 package dev.slowlight.locker;
 
-import com.mojang.serialization.MapCodec;
+import com.google.gson.JsonObject;
 import dev.slowlight.SlowlightLockers;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.level.Level;
@@ -18,11 +18,12 @@ import net.minecraft.world.level.Level;
  */
 public class KeyedRecipe extends ShapedRecipe {
     public KeyedRecipe(ShapedRecipe shaped) {
-        super(shaped.getGroup(), shaped.category(), shaped.pattern, shaped.getResultItem(null), shaped.showNotification());
+        super(shaped.getId(), shaped.getGroup(), shaped.category(), shaped.getWidth(), shaped.getHeight(),
+                shaped.getIngredients(), shaped.getResultItem(null), shaped.showNotification());
     }
 
-    private static Integer number(CraftingInput input) {
-        for (int i = 0; i < input.size(); i++) {
+    private static Integer number(CraftingContainer input) {
+        for (int i = 0; i < input.getContainerSize(); i++) {
             ItemStack stack = input.getItem(i);
             if (stack.is(SlowlightLockers.KEY.get()) && KeyItem.number(stack) != null) {
                 return KeyItem.number(stack);
@@ -32,24 +33,24 @@ public class KeyedRecipe extends ShapedRecipe {
     }
 
     @Override
-    public boolean matches(CraftingInput input, Level level) {
+    public boolean matches(CraftingContainer input, Level level) {
         return super.matches(input, level) && number(input) != null;
     }
 
     @Override
-    public ItemStack assemble(CraftingInput input, HolderLookup.Provider registries) {
+    public ItemStack assemble(CraftingContainer input, RegistryAccess registries) {
         ItemStack result = super.assemble(input, registries);
         Integer number = number(input);
         if (number != null) {
-            result.set(SlowlightLockers.LOCK_ID.get(), number);
+            SlowlightLockers.setLockId(result, number);
         }
         return result;
     }
 
     @Override
-    public NonNullList<ItemStack> getRemainingItems(CraftingInput input) {
+    public NonNullList<ItemStack> getRemainingItems(CraftingContainer input) {
         NonNullList<ItemStack> left = super.getRemainingItems(input);
-        for (int i = 0; i < input.size(); i++) {
+        for (int i = 0; i < input.getContainerSize(); i++) {
             ItemStack stack = input.getItem(i);
             if (stack.is(SlowlightLockers.KEY.get()) && KeyItem.number(stack) != null) {
                 left.set(i, stack.copyWithCount(1));
@@ -70,18 +71,19 @@ public class KeyedRecipe extends ShapedRecipe {
     }
 
     public static final class Serializer implements RecipeSerializer<KeyedRecipe> {
-        private static final MapCodec<KeyedRecipe> CODEC = ShapedRecipe.Serializer.CODEC.xmap(KeyedRecipe::new, r -> r);
-        private static final StreamCodec<RegistryFriendlyByteBuf, KeyedRecipe> STREAM_CODEC =
-                ShapedRecipe.Serializer.STREAM_CODEC.map(KeyedRecipe::new, r -> r);
-
         @Override
-        public MapCodec<KeyedRecipe> codec() {
-            return CODEC;
+        public KeyedRecipe fromJson(ResourceLocation id, JsonObject json) {
+            return new KeyedRecipe(RecipeSerializer.SHAPED_RECIPE.fromJson(id, json));
         }
 
         @Override
-        public StreamCodec<RegistryFriendlyByteBuf, KeyedRecipe> streamCodec() {
-            return STREAM_CODEC;
+        public KeyedRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
+            return new KeyedRecipe(RecipeSerializer.SHAPED_RECIPE.fromNetwork(id, buf));
+        }
+
+        @Override
+        public void toNetwork(FriendlyByteBuf buf, KeyedRecipe recipe) {
+            RecipeSerializer.SHAPED_RECIPE.toNetwork(buf, recipe);
         }
     }
 }

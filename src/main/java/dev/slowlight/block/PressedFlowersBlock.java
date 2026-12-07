@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightCrafts;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +36,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * card (dev.slowlight.client.PressedFlowersRenderer). Placed by the Pressed Flower item (PressedFlowerItem#useOn).
  */
 public class PressedFlowersBlock extends BaseEntityBlock {
-    public static final MapCodec<PressedFlowersBlock> CODEC = simpleCodec(PressedFlowersBlock::new);
     public static final int MAX = 4;
     /** On the ground, which way the first one points (the rest go round, like petals); on a wall, the way it faces. */
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
@@ -60,11 +58,6 @@ public class PressedFlowersBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
-
-    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, FACE, FLOWERS, LIGHT);
     }
@@ -75,19 +68,19 @@ public class PressedFlowersBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+    public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
         Direction side = state.getValue(FACE) == AttachFace.WALL ? state.getValue(FACING) : Direction.UP;
         return level.getBlockState(support(state, pos)).isFaceSturdy(level, support(state, pos), side);
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction dir, BlockState neighbor, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+    public BlockState updateShape(BlockState state, Direction dir, BlockState neighbor, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
         return neighborPos.equals(support(state, pos)) && !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState()
                 : super.updateShape(state, dir, neighbor, level, pos, neighborPos);
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         if (state.getValue(FACE) != AttachFace.WALL) {
             return FLOOR;
         }
@@ -100,12 +93,12 @@ public class PressedFlowersBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return Shapes.empty();
     }
 
     @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         // The model has no faces, only the particle texture; the renderer draws the flowers.
         return RenderShape.MODEL;
     }
@@ -117,7 +110,7 @@ public class PressedFlowersBlock extends BaseEntityBlock {
 
     /** One Pressed Flower back for each laid down, each still the flower it was. */
     @Override
-    protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
+    public List<ItemStack> getDrops(BlockState state, LootParams.Builder params) {
         List<ItemStack> out = new ArrayList<>();
         if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof PressedFlowersBlockEntity be) {
             be.flowers().forEach(f -> out.add(SlowlightCrafts.pressed(f)));
@@ -126,7 +119,7 @@ public class PressedFlowersBlock extends BaseEntityBlock {
     }
 
     @Override
-    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+    public ItemStack getCloneItemStack(BlockGetter level, BlockPos pos, BlockState state) {
         if (level.getBlockEntity(pos) instanceof PressedFlowersBlockEntity be && !be.flowers().isEmpty()) {
             return SlowlightCrafts.pressed(be.flowers().get(0));
         }

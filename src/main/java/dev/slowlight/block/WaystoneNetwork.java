@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
@@ -24,7 +23,6 @@ import net.minecraft.world.level.saveddata.SavedData;
  */
 public class WaystoneNetwork extends SavedData {
     private static final String NAME = "slowlight_waystones";
-    private static final Factory<WaystoneNetwork> FACTORY = new Factory<>(WaystoneNetwork::new, WaystoneNetwork::load, null);
 
     /** A stack, or the stacks a route turned it into, between two stones of a pair. */
     public record Shipment(UUID pair, GlobalPos from, List<ItemStack> items, long arriveAt) {
@@ -34,7 +32,7 @@ public class WaystoneNetwork extends SavedData {
     private final List<Shipment> shipments = new ArrayList<>();
 
     public static WaystoneNetwork get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(FACTORY, NAME);
+        return server.overworld().getDataStorage().computeIfAbsent(WaystoneNetwork::load, WaystoneNetwork::new, NAME);
     }
 
     public static long now(MinecraftServer server) {
@@ -105,7 +103,7 @@ public class WaystoneNetwork extends SavedData {
     }
 
     @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+    public CompoundTag save(CompoundTag tag) {
         ListTag pairList = new ListTag();
         pairs.forEach((pair, list) -> {
             CompoundTag p = new CompoundTag();
@@ -122,7 +120,7 @@ public class WaystoneNetwork extends SavedData {
             t.putUUID("pair", s.pair);
             GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, s.from).result().ifPresent(f -> t.put("from", f));
             ListTag items = new ListTag();
-            s.items.stream().filter(i -> !i.isEmpty()).forEach(i -> items.add(i.save(registries)));
+            s.items.stream().filter(i -> !i.isEmpty()).forEach(i -> items.add(i.save(new CompoundTag())));
             t.put("items", items);
             t.putLong("arrive_at", s.arriveAt);
             shipList.add(t);
@@ -131,7 +129,7 @@ public class WaystoneNetwork extends SavedData {
         return tag;
     }
 
-    private static WaystoneNetwork load(CompoundTag tag, HolderLookup.Provider registries) {
+    private static WaystoneNetwork load(CompoundTag tag) {
         WaystoneNetwork net = new WaystoneNetwork();
         for (Tag t : tag.getList("pairs", Tag.TAG_COMPOUND)) {
             CompoundTag p = (CompoundTag) t;
@@ -151,7 +149,10 @@ public class WaystoneNetwork extends SavedData {
             }
             List<ItemStack> items = new ArrayList<>();
             for (Tag i : s.getList("items", Tag.TAG_COMPOUND)) {
-                ItemStack.parse(registries, i).ifPresent(items::add);
+                ItemStack stack = ItemStack.of((CompoundTag) i);
+                if (!stack.isEmpty()) {
+                    items.add(stack);
+                }
             }
             net.shipments.add(new Shipment(s.getUUID("pair"), from.get(), items, s.getLong("arrive_at")));
         }

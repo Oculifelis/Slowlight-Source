@@ -5,7 +5,6 @@ import dev.slowlight.block.PressedFlowersBlock;
 import dev.slowlight.block.PressedFlowersBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -19,7 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.gameevent.GameEvent;
 
-/** A flower kept flat between boards for a few days. Which flower is in its pressed_from component; the client draws
+/** A flower kept flat between boards for a few days. Which flower is in its PressedFrom NBT (1.21: a component); the client draws
  * it as a few loose petals tinted from that flower (dev.slowlight.client.FlowerColours#petalsTint). Used on the top of a block it is laid on the ground,
  * on a side it goes on the wall; used again on the same spot, up to four share the block, like Pink Petals. */
 public class PressedFlowerItem extends Item {
@@ -29,17 +28,17 @@ public class PressedFlowerItem extends Item {
 
     @Override
     public Component getName(ItemStack stack) {
-        Holder<Item> flower = stack.get(SlowlightCrafts.PRESSED_FROM.get());
+        Item flower = SlowlightCrafts.pressedFrom(stack);
         if (flower == null) {
             return super.getName(stack);
         }
-        return Component.translatable("item.slowlight.pressed_flower.of", flower.value().getDefaultInstance().getHoverName());
+        return Component.translatable("item.slowlight.pressed_flower.of", flower.getDefaultInstance().getHoverName());
     }
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
         ItemStack stack = context.getItemInHand();
-        Holder<Item> flower = stack.get(SlowlightCrafts.PRESSED_FROM.get());
+        Item flower = SlowlightCrafts.pressedFrom(stack);
         Level level = context.getLevel();
         Direction side = context.getClickedFace();
         if (flower == null || side == Direction.DOWN) {
@@ -74,7 +73,9 @@ public class PressedFlowerItem extends Item {
         if (!level.isClientSide && level.getBlockEntity(pos) instanceof PressedFlowersBlockEntity be && be.add(flower)) {
             level.playSound(null, pos, SoundEvents.PINK_PETALS_PLACE, SoundSource.BLOCKS, 1.0F, 1.1F);
             level.gameEvent(context.getPlayer(), GameEvent.BLOCK_PLACE, pos);
-            stack.consume(1, context.getPlayer());
+            if (context.getPlayer() == null || !context.getPlayer().getAbilities().instabuild) {
+                stack.shrink(1);
+            }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

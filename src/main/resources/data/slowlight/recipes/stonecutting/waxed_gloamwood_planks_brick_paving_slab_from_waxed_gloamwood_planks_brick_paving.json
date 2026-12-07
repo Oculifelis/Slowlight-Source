@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:waxed_gloamwood_planks_brick_paving"
+  },
+  "result": "slowlight:waxed_gloamwood_planks_brick_paving_slab",
+  "count": 2
+}

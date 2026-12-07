@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "item": "slowlight:hollowstone"
+  },
+  "result": "slowlight:hollowstone_wall",
+  "count": 1
+}

@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.RandomSource;
@@ -27,7 +26,6 @@ import org.jetbrains.annotations.Nullable;
  * comes up together at dusk instead of straggling in one by one.
  */
 public class SlowlightLanternBlock extends LanternBlock {
-    public static final MapCodec<SlowlightLanternBlock> CODEC = simpleCodec(SlowlightLanternBlock::new);
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
 
     private static final int CHECK_INTERVAL = 100;
@@ -45,11 +43,6 @@ public class SlowlightLanternBlock extends LanternBlock {
         registerDefaultState(defaultBlockState().setValue(LIT, false));
     }
 
-    @Override
-    @SuppressWarnings("unchecked")
-    public MapCodec<LanternBlock> codec() {
-        return (MapCodec<LanternBlock>) (MapCodec<?>) CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -58,7 +51,7 @@ public class SlowlightLanternBlock extends LanternBlock {
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return state.getValue(HANGING) ? HUNG : STANDING;
     }
 
@@ -69,13 +62,13 @@ public class SlowlightLanternBlock extends LanternBlock {
     }
 
     @Override
-    protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
         level.scheduleTick(pos, this, CHECK_INTERVAL);
     }
 
     @Override
-    protected void tick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, RandomSource random) {
+    public void tick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, RandomSource random) {
         boolean lit = shouldBeLit(level);
         if (state.getValue(LIT) != lit) {
             level.setBlock(pos, state.setValue(LIT, lit), 3);
@@ -89,7 +82,7 @@ public class SlowlightLanternBlock extends LanternBlock {
      * puts it back on the schedule rather than leaving it stuck at whatever it was.
      */
     @Override
-    protected void randomTick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, RandomSource random) {
+    public void randomTick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, RandomSource random) {
         tick(state, level, pos, random);
     }
 

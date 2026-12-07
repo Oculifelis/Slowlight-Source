@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -26,7 +25,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * it gives Duskbloom Petals and seeds. Bone meal hurries it as it does any crop.
  */
 public class DuskbloomCropBlock extends CropBlock {
-    public static final MapCodec<DuskbloomCropBlock> CODEC = simpleCodec(DuskbloomCropBlock::new);
     public static final IntegerProperty AGE = BlockStateProperties.AGE_3;
     public static final int MAX_AGE = 3;
     /** Light of the ripe, open plant: a glow to find the field by, nothing more. */
@@ -41,10 +39,6 @@ public class DuskbloomCropBlock extends CropBlock {
         super(properties);
     }
 
-    @Override
-    public MapCodec<? extends CropBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -62,7 +56,7 @@ public class DuskbloomCropBlock extends CropBlock {
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPES[getAge(state)];
     }
 
@@ -73,7 +67,7 @@ public class DuskbloomCropBlock extends CropBlock {
 
     /** Vanilla crops grow in light; this one waits for the dark. */
     @Override
-    protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+    public void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
         if (!level.isAreaLoaded(pos, 1) || isMaxAge(state) || !isNight(level)) {
             return;
         }
@@ -84,7 +78,7 @@ public class DuskbloomCropBlock extends CropBlock {
 
     /** It grows at night, so the vanilla rule that a crop needs light to stay planted does not apply. */
     @Override
-    protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+    public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
         return mayPlaceOn(level.getBlockState(pos.below()), level, pos.below());
     }
 

@@ -5,7 +5,7 @@ import dev.slowlight.recipe.AgeingRecipe;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.SingleRecipeInput;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -37,7 +37,7 @@ public class LongKilnBlockEntity extends PatientKilnBlockEntity {
             return working().getCount();
         }
         return recipeFor(stack).map(holder -> {
-            ItemStack result = holder.value().getResultItem(level.registryAccess());
+            ItemStack result = holder.getResultItem(level.registryAccess());
             int room = OUTPUT_SLOTS * result.getMaxStackSize();
             return Math.max(1, Math.min(stack.getMaxStackSize(), room / Math.max(1, result.getCount())));
         }).orElse(stack.getMaxStackSize());
@@ -74,7 +74,7 @@ public class LongKilnBlockEntity extends PatientKilnBlockEntity {
                 return false;
             }
         }
-        ItemStack one = recipe.assemble(new SingleRecipeInput(input), level.registryAccess());
+        ItemStack one = recipe.assemble(new SimpleContainer(input), level.registryAccess());
         int total = one.getCount() * input.getCount();
         int per = one.getMaxStackSize();
         if (total > per * (outputEnd() - OUTPUT)) {

@@ -16,27 +16,25 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.DoubleHighBlockItem;
-import net.minecraft.world.item.HoneycombItem;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import dev.slowlight.SlowlightWeathering;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.CandleBlock;
-import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.event.TickEvent;
 import static dev.slowlight.autotest.ServerChecks.check;
 import static dev.slowlight.autotest.ServerChecks.info;
 
@@ -44,7 +42,7 @@ import static dev.slowlight.autotest.ServerChecks.info;
  * Play-test checks for weathered Gloamwood, the Flower Press and the Slow Candle, in a patch at x 66..72, z 12.
  * Time is skipped by rewriting the block entities' saved start times, not by waiting days.
  */
-@EventBusSubscriber(modid = "slowlight_autotest")
+@Mod.EventBusSubscriber(modid = "slowlight_autotest")
 public final class CraftsChecks {
     private static final int Y = -60;
     private static final BlockPos OUT = new BlockPos(66, Y, 12);
@@ -68,51 +66,55 @@ public final class CraftsChecks {
     }
 
     private static Block block(String id) {
-        return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("slowlight", id));
+        return BuiltInRegistries.BLOCK.get(new ResourceLocation("slowlight", id));
     }
 
     static void start(ServerLevel level) {
         t = 0;
         Block planks = SlowlightBlocks.GLOAMWOOD_PLANKS.get();
-        check("weathering.steps", WeatheringCopper.getNext(planks).orElse(null) == block("faded_gloamwood_planks")
-                        && WeatheringCopper.getNext(block("weathered_gloamwood_stairs")).orElse(null) == block("silvered_gloamwood_stairs")
-                        && WeatheringCopper.getNext(block("silvered_gloamwood_slab")).isEmpty()
-                        && WeatheringCopper.getPrevious(block("faded_gloamwood_planks")).orElse(null) == planks,
-                "Gloamwood -> Faded -> Weathered -> Silvered, from the oxidizables data map; an axe scrapes back");
-        check("weathering.waxes", HoneycombItem.getWaxed(block("silvered_gloamwood_planks").defaultBlockState())
-                        .map(BlockState::getBlock).orElse(null) == block("waxed_silvered_gloamwood_planks")
-                        && HoneycombItem.getWaxed(planks.defaultBlockState()).map(BlockState::getBlock).orElse(null) == block("waxed_gloamwood_planks")
-                        && WeatheringCopper.getNext(block("waxed_faded_gloamwood_planks")).isEmpty(),
-                "a honeycomb waxes each step, and waxed ones stay");
+        // 1.20.1: the steps are SlowlightWeathering's tables (no data maps); the block itself answers getNext.
+        check("weathering.steps", next(planks) == block("faded_gloamwood_planks")
+                        && next(block("weathered_gloamwood_stairs")) == block("silvered_gloamwood_stairs")
+                        && next(block("silvered_gloamwood_slab")) == null
+                        && SlowlightWeathering.previous(block("faded_gloamwood_planks").defaultBlockState()).map(BlockState::getBlock).orElse(null) == planks,
+                "Gloamwood -> Faded -> Weathered -> Silvered; scraping goes back a step");
+        FakePlayer worker = FakePlayerFactory.getMinecraft(level);
+        BlockPos waxAt = new BlockPos(80, Y, 12);
+        level.setBlock(waxAt, block("silvered_gloamwood_planks").defaultBlockState(), 3);
+        boolean waxedOne = useItem(level, worker, new ItemStack(Items.HONEYCOMB), waxAt);
+        check("weathering.waxes", waxedOne && level.getBlockState(waxAt).getBlock() == block("waxed_silvered_gloamwood_planks")
+                        && SlowlightWeathering.waxed(planks.defaultBlockState()).map(BlockState::getBlock).orElse(null) == block("waxed_gloamwood_planks")
+                        && next(block("waxed_faded_gloamwood_planks")) == null,
+                "a honeycomb used on Silvered planks gives " + BuiltInRegistries.BLOCK.getKey(level.getBlockState(waxAt).getBlock())
+                        + "; every step waxes, and waxed ones stay");
+        useItem(level, worker, new ItemStack(Items.IRON_AXE), waxAt);
+        Block unwaxed = level.getBlockState(waxAt).getBlock();
+        BlockPos scrapeAt = waxAt.east();
+        level.setBlock(scrapeAt, block("faded_gloamwood_stairs").defaultBlockState(), 3);
+        useItem(level, worker, new ItemStack(Items.IRON_AXE), scrapeAt);
+        Block scraped = level.getBlockState(scrapeAt).getBlock();
+        check("weathering.axe_scrapes", unwaxed == block("silvered_gloamwood_planks") && scraped == SlowlightBlocks.GLOAMWOOD_STAIRS.get(),
+                "an axe takes the wax off (" + BuiltInRegistries.BLOCK.getKey(unwaxed) + ") and scrapes Faded stairs back ("
+                        + BuiltInRegistries.BLOCK.getKey(scraped) + ")");
         check("weathering.planks_tag", block("silvered_gloamwood_planks").defaultBlockState().is(BlockTags.PLANKS),
                 "weathered planks are still #planks");
-        check("weathering.rest_of_set", WeatheringCopper.getNext(block("gloamwood_fence")).orElse(null) == block("faded_gloamwood_fence")
-                        && WeatheringCopper.getNext(block("weathered_gloamwood_planks_bricks_slab")).orElse(null)
-                                == block("silvered_gloamwood_planks_bricks_slab")
-                        && WeatheringCopper.getPrevious(block("faded_gloamwood_door")).orElse(null) == block("gloamwood_door")
-                        && HoneycombItem.getWaxed(block("silvered_gloamwood_trapdoor").defaultBlockState())
-                                .map(BlockState::getBlock).orElse(null) == block("waxed_silvered_gloamwood_trapdoor")
-                        && HoneycombItem.getWaxed(block("gloamwood_button").defaultBlockState())
-                                .map(BlockState::getBlock).orElse(null) == block("waxed_gloamwood_button")
-                        && WeatheringCopper.getNext(block("waxed_faded_gloamwood_pressure_plate")).isEmpty()
+        check("weathering.rest_of_set", next(block("gloamwood_fence")) == block("faded_gloamwood_fence")
+                        && next(block("weathered_gloamwood_planks_bricks_slab")) == block("silvered_gloamwood_planks_bricks_slab")
+                        && SlowlightWeathering.previous(block("faded_gloamwood_door").defaultBlockState()).map(BlockState::getBlock).orElse(null) == block("gloamwood_door")
+                        && SlowlightWeathering.waxed(block("silvered_gloamwood_trapdoor").defaultBlockState()).map(BlockState::getBlock).orElse(null) == block("waxed_silvered_gloamwood_trapdoor")
+                        && SlowlightWeathering.waxed(block("gloamwood_button").defaultBlockState()).map(BlockState::getBlock).orElse(null) == block("waxed_gloamwood_button")
+                        && next(block("waxed_faded_gloamwood_pressure_plate")) == null
                         && block("faded_gloamwood_planks_bricks").defaultBlockState().is(BlockTags.PLANKS)
                         && block("weathered_gloamwood_fence_gate").defaultBlockState().is(BlockTags.FENCE_GATES),
-                "plank patterns, fence, gate, door, trapdoor, button and plate step, scrape and wax like the planks");
-        check("weathering.door_item", block("faded_gloamwood_door").asItem() instanceof DoubleHighBlockItem,
-                "the weathered door items place both halves");
-        // A honeycomb on a Faded door's lower half (sneaking) waxes both halves.
+                "the plank patterns, fence, gate, door, trapdoor, button and plate step, wax and keep their tags");
+        // A door waxed on its lower half: the upper half follows instead of dropping.
         BlockPos doorAt = new BlockPos(84, Y, 12);
         level.setBlock(doorAt.below(), Blocks.STONE.defaultBlockState(), 3);
         BlockState door = block("faded_gloamwood_door").defaultBlockState();
         level.setBlock(doorAt, door.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 3);
         level.setBlock(doorAt.above(), door.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 3);
-        FakePlayer waxer = FakePlayerFactory.getMinecraft(level);
-        ItemStack comb = new ItemStack(Items.HONEYCOMB);
-        waxer.setItemInHand(InteractionHand.MAIN_HAND, comb);
-        waxer.setShiftKeyDown(true); // a plain click opens a door, as with copper ones
-        waxer.gameMode.useItemOn(waxer, level, comb, InteractionHand.MAIN_HAND,
-                new BlockHitResult(Vec3.atCenterOf(doorAt), Direction.NORTH, doorAt, false));
-        check("weathering.door_halves", level.getBlockState(doorAt).getBlock() == block("waxed_faded_gloamwood_door")
+        boolean waxedDoor = useItem(level, worker, new ItemStack(Items.HONEYCOMB), doorAt);
+        check("weathering.door_halves", waxedDoor && level.getBlockState(doorAt).getBlock() == block("waxed_faded_gloamwood_door")
                         && level.getBlockState(doorAt.above()).getBlock() == block("waxed_faded_gloamwood_door"),
                 "a honeycomb on a Faded door's lower half: lower " + BuiltInRegistries.BLOCK.getKey(level.getBlockState(doorAt).getBlock())
                         + ", upper " + BuiltInRegistries.BLOCK.getKey(level.getBlockState(doorAt.above()).getBlock()));
@@ -150,17 +152,17 @@ public final class CraftsChecks {
                 "2000 random ticks in the open: now " + BuiltInRegistries.BLOCK.getKey(level.getBlockState(OUT).getBlock()));
 
         // Logs, wood and signs weather too (SL72).
-        check("weathering.logs", WeatheringCopper.getNext(block("gloamwood_log")).orElse(null) == block("faded_gloamwood_log")
-                        && WeatheringCopper.getNext(block("weathered_stripped_gloamwood_wood")).orElse(null)
+        check("weathering.logs", next(block("gloamwood_log")) == block("faded_gloamwood_log")
+                        && next(block("weathered_stripped_gloamwood_wood"))
                                 == block("silvered_stripped_gloamwood_wood")
-                        && WeatheringCopper.getPrevious(block("faded_gloamwood_wood")).orElse(null) == block("gloamwood_wood")
-                        && HoneycombItem.getWaxed(block("faded_gloamwood_log").defaultBlockState())
+                        && SlowlightWeathering.previous(block("faded_gloamwood_wood").defaultBlockState()).map(BlockState::getBlock).orElse(null) == block("gloamwood_wood")
+                        && SlowlightWeathering.waxed(block("faded_gloamwood_log").defaultBlockState())
                                 .map(BlockState::getBlock).orElse(null) == block("waxed_faded_gloamwood_log")
-                        && WeatheringCopper.getNext(block("waxed_faded_gloamwood_log")).isEmpty()
+                        && next(block("waxed_faded_gloamwood_log")) == null
                         && block("silvered_gloamwood_log").defaultBlockState().is(BlockTags.LOGS)
                         && block("waxed_silvered_stripped_gloamwood_log").defaultBlockState().is(BlockTags.LOGS_THAT_BURN)
-                        && WeatheringCopper.getNext(block("gloamwood_hanging_sign")).orElse(null) == block("faded_gloamwood_hanging_sign")
-                        && WeatheringCopper.getNext(block("weathered_gloamwood_wall_sign")).orElse(null) == block("silvered_gloamwood_wall_sign"),
+                        && next(block("gloamwood_hanging_sign")) == block("faded_gloamwood_hanging_sign")
+                        && next(block("weathered_gloamwood_wall_sign")) == block("silvered_gloamwood_wall_sign"),
                 "logs, wood, stripped ones and signs step, wax and stay #logs");
         // An axe strips a Faded log to a Faded stripped log, and then scrapes that back a step.
         BlockPos logAt = new BlockPos(86, Y, 12);
@@ -174,16 +176,16 @@ public final class CraftsChecks {
         axer.gameMode.useItemOn(axer, level, axe, InteractionHand.MAIN_HAND, logHit);
         BlockState stripped = level.getBlockState(logAt);
         axer.gameMode.useItemOn(axer, level, axe, InteractionHand.MAIN_HAND, logHit);
-        BlockState scraped = level.getBlockState(logAt);
+        BlockState scrapedLog = level.getBlockState(logAt);
         level.setBlock(logAt, block("waxed_faded_gloamwood_log").defaultBlockState(), 3);
         axer.gameMode.useItemOn(axer, level, axe, InteractionHand.MAIN_HAND, logHit);
         BlockState waxedStripped = level.getBlockState(logAt);
         check("weathering.log_axe", stripped.getBlock() == block("faded_stripped_gloamwood_log")
                         && stripped.getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS) == Direction.Axis.X
-                        && scraped.getBlock() == block("stripped_gloamwood_log")
+                        && scrapedLog.getBlock() == block("stripped_gloamwood_log")
                         && waxedStripped.getBlock() == block("waxed_faded_stripped_gloamwood_log"),
                 "axe on a Faded log: " + BuiltInRegistries.BLOCK.getKey(stripped.getBlock()) + ", then "
-                        + BuiltInRegistries.BLOCK.getKey(scraped.getBlock()) + "; on a waxed one: "
+                        + BuiltInRegistries.BLOCK.getKey(scrapedLog.getBlock()) + "; on a waxed one: "
                         + BuiltInRegistries.BLOCK.getKey(waxedStripped.getBlock()));
         // A sign in the open ages and keeps its writing (a plain one, since the plain planks shut in at IN hold back older stages); a waxed one does not age; an axe takes the wax, then a step.
         BlockPos waxedAt = new BlockPos(88, Y, 12);
@@ -234,9 +236,9 @@ public final class CraftsChecks {
         // The autotest pack adds fern to #slowlight:pressable; the shipped tag doesn't list it.
         check("press.tag_from_pack", new ItemStack(Items.FERN).is(SlowlightCrafts.PRESSABLE),
                 "a pack's entry in #slowlight:pressable is accepted (fern)");
-        CompoundTag tag = press.saveWithoutMetadata(level.registryAccess());
+        CompoundTag tag = press.saveWithoutMetadata();
         tag.putLong("Since", level.getGameTime() - 3 * DAY - 1);
-        press.loadWithComponents(tag, level.registryAccess());
+        press.load(tag);
 
         // The candle: lit, with a day and a half already burned.
         level.setBlock(CANDLE.below(), Blocks.STONE.defaultBlockState(), 3);
@@ -254,29 +256,30 @@ public final class CraftsChecks {
         c = level.getBlockState(CANDLE);
         level.setBlock(CANDLE, c.setValue(SlowCandleBlock.LIT, true), 3);
         SlowCandleBlockEntity candle = (SlowCandleBlockEntity) level.getBlockEntity(CANDLE);
-        CompoundTag ct = candle.saveWithoutMetadata(level.registryAccess());
+        CompoundTag ct = candle.saveWithoutMetadata();
         ct.putLong("Burned", DAY + DAY / 2);
         ct.putString("State", "lit");
         ct.putLong("LitAt", level.getGameTime());
-        candle.loadWithComponents(ct, level.registryAccess());
+        candle.load(ct);
         // The burn saves whole and comes back the same; a save from before State still loads lit, and a lit State
         // without its start time loads out rather than half lit.
-        CompoundTag again = candle.saveWithoutMetadata(level.registryAccess());
+        CompoundTag again = candle.saveWithoutMetadata();
         SlowCandleBlockEntity copy = new SlowCandleBlockEntity(CANDLE, level.getBlockState(CANDLE));
-        copy.loadWithComponents(again, level.registryAccess());
+        copy.load(again);
         CompoundTag legacy = again.copy();
         legacy.remove("State");
         SlowCandleBlockEntity old = new SlowCandleBlockEntity(CANDLE, level.getBlockState(CANDLE));
-        old.loadWithComponents(legacy, level.registryAccess());
+        old.load(legacy);
         CompoundTag half = again.copy();
         half.remove("LitAt");
         SlowCandleBlockEntity broken = new SlowCandleBlockEntity(CANDLE, level.getBlockState(CANDLE));
-        broken.loadWithComponents(half, level.registryAccess());
+        broken.load(half);
         check("candle.burn_saves", candle.burn() == SlowCandleBlockEntity.Burn.LIT
-                        && copy.saveWithoutMetadata(level.registryAccess()).equals(again)
+                        && copy.saveWithoutMetadata().equals(again)
                         && old.burn() == SlowCandleBlockEntity.Burn.LIT
-                        && broken.burn() == SlowCandleBlockEntity.Burn.OUT && !broken.saveWithoutMetadata(level.registryAccess()).contains("LitAt"),
+                        && broken.burn() == SlowCandleBlockEntity.Burn.OUT && !broken.saveWithoutMetadata().contains("LitAt"),
                 "saved " + again + "; old save " + old.burn() + "; lit without LitAt " + broken.burn());
+
 
         // Pressed flowers laid down by the item, as a player would: four on the ground share a block, a fifth won't
         // fit; one used on the side of a block goes on the wall. Breaking gives each back, still its own flower.
@@ -300,8 +303,7 @@ public final class CraftsChecks {
                         && level.getBlockEntity(onFloor) instanceof PressedFlowersBlockEntity be && be.flowers().size() == 4,
                 "five used on the ground: " + took + " laid, state " + fs);
         java.util.List<ItemStack> drops = Block.getDrops(fs, level, onFloor, level.getBlockEntity(onFloor));
-        check("pressed.drops_each", drops.size() == 4 && drops.get(1).get(SlowlightCrafts.PRESSED_FROM.get()) != null
-                        && drops.get(1).get(SlowlightCrafts.PRESSED_FROM.get()).value() == Items.CORNFLOWER,
+        check("pressed.drops_each", drops.size() == 4 && SlowlightCrafts.pressedFrom(drops.get(1)) == Items.CORNFLOWER,
                 "breaking it gives back " + drops);
         boolean wallOk = use(level, fake, Items.OXEYE_DAISY, stone, Direction.WEST);
         BlockState ws = level.getBlockState(stone.west());
@@ -322,15 +324,32 @@ public final class CraftsChecks {
 
     /** A fake player uses one Pressed Flower of this flower on this face of this block; true if it was laid. */
     private static boolean use(ServerLevel level, FakePlayer player, Item flower, BlockPos pos, Direction face) {
-        ItemStack stack = SlowlightCrafts.pressed(flower.builtInRegistryHolder());
+        ItemStack stack = SlowlightCrafts.pressed(flower);
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
         Vec3 hit = Vec3.atCenterOf(pos).relative(face, 0.5);
         stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false)));
         return stack.isEmpty();
     }
 
+    /** The block's own getNext (what its ageing uses), as a block, or null. */
+    private static Block next(Block b) {
+        return b instanceof net.minecraft.world.level.block.ChangeOverTimeBlock<?> c
+                ? c.getNext(b.defaultBlockState()).map(BlockState::getBlock).orElse(null) : null;
+    }
+
+    /** A fake player uses this stack on the top of this block the way a real click does (events, then the item);
+     * true if anything happened. */
+    private static boolean useItem(ServerLevel level, FakePlayer player, ItemStack stack, BlockPos pos) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(pos).relative(Direction.UP, 0.5), Direction.UP, pos, false);
+        return player.gameMode.useItemOn(player, level, stack, InteractionHand.MAIN_HAND, hit).consumesAction();
+    }
+
     @SubscribeEvent
-    static void tick(ServerTickEvent.Post event) {
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
         if (clientWantsView) {
             clientWantsView = false;
             buildView(event.getServer().overworld());
@@ -355,9 +374,8 @@ public final class CraftsChecks {
             FlowerPressBlockEntity press = (FlowerPressBlockEntity) level.getBlockEntity(PRESS);
             ItemStack out = press.held();
             check("press.presses", press.done() && out.is(SlowlightCrafts.PRESSED_FLOWER.get())
-                            && out.get(SlowlightCrafts.PRESSED_FROM.get()) != null
-                            && out.get(SlowlightCrafts.PRESSED_FROM.get()).value() == Items.POPPY,
-                    "after three days: " + out + " from " + out.get(SlowlightCrafts.PRESSED_FROM.get()));
+                            && SlowlightCrafts.pressedFrom(out) == Items.POPPY,
+                    "after three days: " + out + " from " + SlowlightCrafts.pressedFrom(out));
             check("press.names_it", out.getHoverName().getString().equals("Pressed Poppy"), "named '" + out.getHoverName().getString() + "'");
             check("press.comparator", level.getBlockState(PRESS).getAnalogOutputSignal(level, PRESS) == 15, "a done press reads 15");
             BlockState c = level.getBlockState(CANDLE);

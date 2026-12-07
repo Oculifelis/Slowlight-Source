@@ -1,0 +1,8 @@
+{
+  "conditions": [ { "type": "forge:mod_loaded", "modid": "color" } ],
+  "type": "slowlight:ageing",
+  "ingredient": { "item": "color:bluefly_bottle" },
+  "result": { "item": "color:greenfly_bottle", "count": 1 },
+  "days": 1,
+  "condition": { "sky": "open", "moon": "full" }
+}

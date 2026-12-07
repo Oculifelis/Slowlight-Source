@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class EmberKilnBlockEntity extends PatientKilnBlockEntity {
     /** Biomes where it works as if in the Nether. Ships empty; a pack fills it. */
-    public static final TagKey<Biome> HEAT = TagKey.create(Registries.BIOME, ResourceLocation.fromNamespaceAndPath("slowlight", "ember_kiln_heat"));
+    public static final TagKey<Biome> HEAT = TagKey.create(Registries.BIOME, new ResourceLocation("slowlight", "ember_kiln_heat"));
 
     public EmberKilnBlockEntity(BlockPos pos, BlockState state) {
         super(SlowlightBlockEntities.EMBER_KILN.get(), pos, state, 1);
