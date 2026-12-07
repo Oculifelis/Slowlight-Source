@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:slowlight_shard_block_smooth"
-  },
+  "ingredient": "slowlight:slowlight_shard_block_smooth",
   "result": {
     "id": "slowlight:slowlight_shard_block",
     "count": 1

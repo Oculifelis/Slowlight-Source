@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:glowing_stick_fruit"
-  },
+  "ingredient": "aerialhell:glowing_stick_fruit",
   "result": {
     "id": "slowlight:candied_glowing_stick_fruit",
     "count": 1

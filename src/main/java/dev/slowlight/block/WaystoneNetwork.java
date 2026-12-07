@@ -8,14 +8,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
  * Every pair of Waystones in the world, and everything on its way between them. It lives with the Overworld's data
@@ -23,8 +23,6 @@ import net.minecraft.world.level.saveddata.SavedData;
  * whether or not either end is loaded. Items wait here until the stone they are going to is next loaded.
  */
 public class WaystoneNetwork extends SavedData {
-    private static final String NAME = "slowlight_waystones";
-    private static final Factory<WaystoneNetwork> FACTORY = new Factory<>(WaystoneNetwork::new, WaystoneNetwork::load, null);
 
     /** A stack, or the stacks a route turned it into, between two stones of a pair. */
     public record Shipment(UUID pair, GlobalPos from, List<ItemStack> items, long arriveAt) {
@@ -34,7 +32,7 @@ public class WaystoneNetwork extends SavedData {
     private final List<Shipment> shipments = new ArrayList<>();
 
     public static WaystoneNetwork get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(FACTORY, NAME);
+        return server.overworld().getDataStorage().computeIfAbsent(TYPE);
     }
 
     public static long now(MinecraftServer server) {
@@ -104,57 +102,46 @@ public class WaystoneNetwork extends SavedData {
         return out;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
-        ListTag pairList = new ListTag();
-        pairs.forEach((pair, list) -> {
-            CompoundTag p = new CompoundTag();
-            p.putUUID("pair", pair);
-            ListTag stones = new ListTag();
-            list.forEach(s -> GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, s).result().ifPresent(stones::add));
-            p.put("stones", stones);
-            pairList.add(p);
-        });
-        tag.put("pairs", pairList);
-        ListTag shipList = new ListTag();
-        for (Shipment s : shipments) {
-            CompoundTag t = new CompoundTag();
-            t.putUUID("pair", s.pair);
-            GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, s.from).result().ifPresent(f -> t.put("from", f));
-            ListTag items = new ListTag();
-            s.items.stream().filter(i -> !i.isEmpty()).forEach(i -> items.add(i.save(registries)));
-            t.put("items", items);
-            t.putLong("arrive_at", s.arriveAt);
-            shipList.add(t);
-        }
-        tag.put("shipments", shipList);
-        return tag;
+    private record PairEntry(UUID pair, List<GlobalPos> stones) {
+        static final Codec<PairEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+                UUIDUtil.CODEC.fieldOf("pair").forGetter(PairEntry::pair),
+                GlobalPos.CODEC.listOf().fieldOf("stones").forGetter(PairEntry::stones)
+        ).apply(i, PairEntry::new));
     }
 
-    private static WaystoneNetwork load(CompoundTag tag, HolderLookup.Provider registries) {
+    private static final Codec<Shipment> SHIPMENT_CODEC = RecordCodecBuilder.create(i -> i.group(
+            UUIDUtil.CODEC.fieldOf("pair").forGetter(Shipment::pair),
+            GlobalPos.CODEC.fieldOf("from").forGetter(Shipment::from),
+            ItemStack.OPTIONAL_CODEC.listOf().fieldOf("items").forGetter(Shipment::items),
+            Codec.LONG.fieldOf("arrive_at").forGetter(Shipment::arriveAt)
+    ).apply(i, Shipment::new));
+
+    private static final Codec<WaystoneNetwork> CODEC = RecordCodecBuilder.create(i -> i.group(
+            PairEntry.CODEC.listOf().fieldOf("pairs").forGetter(WaystoneNetwork::pairEntries),
+            SHIPMENT_CODEC.listOf().fieldOf("shipments").forGetter(n -> n.shipments)
+    ).apply(i, WaystoneNetwork::load));
+
+    private List<PairEntry> pairEntries() {
+        List<PairEntry> out = new ArrayList<>();
+        pairs.forEach((pair, list) -> out.add(new PairEntry(pair, List.copyOf(list))));
+        return out;
+    }
+
+    private static WaystoneNetwork load(List<PairEntry> pairs, List<Shipment> shipments) {
         WaystoneNetwork net = new WaystoneNetwork();
-        for (Tag t : tag.getList("pairs", Tag.TAG_COMPOUND)) {
-            CompoundTag p = (CompoundTag) t;
-            List<GlobalPos> list = new ArrayList<>();
-            for (Tag s : p.getList("stones", Tag.TAG_COMPOUND)) {
-                GlobalPos.CODEC.parse(NbtOps.INSTANCE, s).result().ifPresent(list::add);
-            }
-            if (!list.isEmpty()) {
-                net.pairs.put(p.getUUID("pair"), list);
+        for (PairEntry p : pairs) {
+            if (!p.stones().isEmpty()) {
+                net.pairs.put(p.pair(), new ArrayList<>(p.stones()));
             }
         }
-        for (Tag t : tag.getList("shipments", Tag.TAG_COMPOUND)) {
-            CompoundTag s = (CompoundTag) t;
-            Optional<GlobalPos> from = GlobalPos.CODEC.parse(NbtOps.INSTANCE, s.get("from")).result();
-            if (from.isEmpty()) {
-                continue;
-            }
-            List<ItemStack> items = new ArrayList<>();
-            for (Tag i : s.getList("items", Tag.TAG_COMPOUND)) {
-                ItemStack.parse(registries, i).ifPresent(items::add);
-            }
-            net.shipments.add(new Shipment(s.getUUID("pair"), from.get(), items, s.getLong("arrive_at")));
+        for (Shipment s : shipments) {
+            List<ItemStack> items = new ArrayList<>(s.items());
+            items.removeIf(ItemStack::isEmpty);
+            net.shipments.add(new Shipment(s.pair(), s.from(), items, s.arriveAt()));
         }
         return net;
     }
+
+    private static final SavedDataType<WaystoneNetwork> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath("slowlight", "waystones"), WaystoneNetwork::new, CODEC);
 }

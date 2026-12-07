@@ -124,6 +124,6 @@ public class SlowlightLanternBlock extends LanternBlock {
         if (!real.dimensionType().hasSkyLight()) {
             return true;
         }
-        return !real.isDay();
+        return !real.isBrightOutside();
     }
 }

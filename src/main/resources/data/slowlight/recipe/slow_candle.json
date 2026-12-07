@@ -7,15 +7,9 @@
     " C "
   ],
   "key": {
-    "S": {
-      "item": "minecraft:string"
-    },
-    "H": {
-      "item": "minecraft:honeycomb"
-    },
-    "C": {
-      "item": "minecraft:copper_ingot"
-    }
+    "S": "minecraft:string",
+    "H": "minecraft:honeycomb",
+    "C": "minecraft:copper_ingot"
   },
   "result": {
     "id": "slowlight:slow_candle",

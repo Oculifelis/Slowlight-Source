@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:red_stained_glass"
-  },
+  "ingredient": "minecraft:red_stained_glass",
   "result": {
     "id": "slowlight:crimson_mosaic_glass",
     "count": 1

@@ -1,8 +1,6 @@
 {
   "type": "slowlight:transit",
-  "ingredient": {
-    "item": "minecraft:feather"
-  },
+  "ingredient": "minecraft:feather",
   "result": {
     "id": "slowlight:unfalling_feather",
     "count": 1

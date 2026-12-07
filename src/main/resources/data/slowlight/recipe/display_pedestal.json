@@ -7,15 +7,9 @@
     "DDD"
   ],
   "key": {
-    "S": {
-      "item": "minecraft:polished_deepslate_slab"
-    },
-    "P": {
-      "item": "minecraft:polished_deepslate"
-    },
-    "D": {
-      "item": "minecraft:cobbled_deepslate"
-    }
+    "S": "minecraft:polished_deepslate_slab",
+    "P": "minecraft:polished_deepslate",
+    "D": "minecraft:cobbled_deepslate"
   },
   "result": {
     "id": "slowlight:display_pedestal",

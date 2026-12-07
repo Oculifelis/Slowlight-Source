@@ -7,9 +7,7 @@
     "SSS"
   ],
   "key": {
-    "S": {
-      "item": "slowlight:still_shard"
-    }
+    "S": "slowlight:still_shard"
   },
   "result": {
     "id": "slowlight:still_shard_block",

@@ -1,6 +1,7 @@
 package dev.slowlight.item;
 
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -12,6 +13,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -37,7 +39,7 @@ public class WanderingAppleItem extends Item {
                 server.playSound(null, to, SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.PLAYERS, 1.0F, 1.2F);
             }
             if (entity instanceof Player player) {
-                player.getCooldowns().addCooldown(this, 20);
+                player.getCooldowns().addCooldown(stack, 20);
             }
         }
         return super.finishUsingItem(stack, level, entity);
@@ -47,10 +49,10 @@ public class WanderingAppleItem extends Item {
     static BlockPos surface(ServerLevel level, BlockPos from) {
         if (!level.dimensionType().hasCeiling()) {
             int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, from.getX(), from.getZ());
-            return top > level.getMinBuildHeight() && top > from.getY() ? new BlockPos(from.getX(), top, from.getZ()) : null;
+            return top > level.getMinY() && top > from.getY() ? new BlockPos(from.getX(), top, from.getZ()) : null;
         }
         // Under a ceiling: the first spot above that is two blocks of air over something solid.
-        int ceiling = level.getMinBuildHeight() + level.dimensionType().logicalHeight() - 2;
+        int ceiling = level.getMinY() + level.dimensionType().logicalHeight() - 2;
         boolean leftStart = false;
         for (int y = from.getY() + 1; y < ceiling; y++) {
             BlockPos at = new BlockPos(from.getX(), y, from.getZ());
@@ -65,7 +67,8 @@ public class WanderingAppleItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("item.slowlight.wandering_apple.tip").withStyle(ChatFormatting.GRAY));
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip,
+            TooltipFlag flag) {
+        tooltip.accept(Component.translatable("item.slowlight.wandering_apple.tip").withStyle(ChatFormatting.GRAY));
     }
 }

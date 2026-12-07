@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:string"
-  },
+  "ingredient": "minecraft:string",
   "result": {
     "id": "minecraft:cobweb",
     "count": 1

@@ -1,0 +1,14 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "slowlight:item/pressed_flower",
+    "tints": [
+      {
+        "type": "slowlight:pressed_petals"
+      },
+      {
+        "type": "slowlight:pressed_pollen"
+      }
+    ]
+  }
+}

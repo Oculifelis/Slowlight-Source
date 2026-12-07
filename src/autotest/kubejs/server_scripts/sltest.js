@@ -2,7 +2,7 @@
 ServerEvents.recipes(event => {
   event.custom({
     type: 'slowlight:ageing',
-    ingredient: { item: 'minecraft:rotten_flesh' },
+    ingredient: 'minecraft:rotten_flesh',
     result: { id: 'minecraft:leather' },
     days: 3
   }).id('sltest:kjs_custom')

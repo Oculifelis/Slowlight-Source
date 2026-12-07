@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:waxed_weathered_gloamwood_planks_large_tiles"
-  },
+  "ingredient": "slowlight:waxed_weathered_gloamwood_planks_large_tiles",
   "result": {
     "id": "slowlight:waxed_weathered_gloamwood_planks_large_tiles_stairs",
     "count": 1

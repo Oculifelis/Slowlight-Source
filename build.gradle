@@ -11,14 +11,14 @@ base {
     archivesName = mod_id
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 repositories {
     mavenCentral()
     maven {
         name = 'JEI (BlameJared)'
         url = 'https://maven.blamejared.com/'
-        content { includeGroup 'mezz.jei' }
+        content { includeGroup 'mezz.jei'; includeGroup 'net.mezzdev.config' }
     }
     maven {
         name = 'Patchouli (BlameJared)'
@@ -38,11 +38,6 @@ configurations {
 // mod loses that one integration rather than failing to build at all.
 def jadeJar = file("libs/${jade_file}")
 def hasJade = jadeJar.exists()
-// -Pbare runs dev with Slowlight alone: no JEI, Patchouli, Jade, KubeJS or Aerial Hell at runtime (they still compile).
-def bare = project.hasProperty('bare')
-if (bare) {
-    logger.lifecycle("Slowlight: bare run, no optional mods at runtime.")
-}
 if (!hasJade) {
     logger.lifecycle("Slowlight: libs/${jade_file} not found, building without the Jade integration.")
     sourceSets.main.java.exclude '**/compat/SlowlightJadePlugin.java'
@@ -50,19 +45,21 @@ if (!hasJade) {
 
 dependencies {
     // Both integrations are optional and compiled against APIs only, so the mod runs with neither.
-    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
-    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${jei_mc}-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${jei_mc}-neoforge-api:${jei_version}"
+    localRuntime "mezz.jei:jei-${jei_mc}-neoforge:${jei_version}"
+    // The guide book is data only (patchouli_books/), so Patchouli is needed at runtime in dev to test it, never to build.
+    // Patchouli has no build for every Minecraft version; leave patchouli_version empty and the book just sits unused.
+    if (project.findProperty('patchouli_version')) {
+        localRuntime "vazkii.patchouli:patchouli-neoforge:${patchouli_version}"
+    }
     if (hasJade) {
         compileOnly files(jadeJar)
     }
-    if (!bare) {
-    localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-    // The guide book is data only (patchouli_books/), so Patchouli is needed at runtime in dev to test it, never to build.
-    localRuntime "vazkii.patchouli:Patchouli:${patchouli_version}"
-    // KubeJS and Rhino, when their jars are in libs/ (taken from an instance, not committed), run in dev so the
-    // autotest can check the script route: src/autotest/kubejs/ is copied into run/kubejs/ by run_client_test.sh.
-    localRuntime fileTree('libs') { include 'kubejs-*.jar', 'rhino-*.jar', 'aerialhell-*.jar' }
-    }
+    // KubeJS, Rhino and Better Advanced Tooltips (KubeJS 8 crashes without it), when their jars are in libs/ (taken
+    // from an instance, not committed), run in dev so the autotest can check the script route: src/autotest/kubejs/
+    // is copied into run/kubejs/ by run_client_test.sh.
+    localRuntime fileTree('libs') { include 'kubejs-*.jar', 'rhino-*.jar', 'better-advanced-tooltips-*.jar', 'aerialhell-*.jar' }
 }
 
 // The automated play-test: a second mod, loaded only by `runClient -Pautotest=1` (tools/run_client_test.sh).
@@ -75,10 +72,6 @@ sourceSets {
 
 neoForge {
     version = project.neo_version
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
     runs {
         client {
             client()
@@ -111,9 +104,9 @@ neoForge {
 // screenshots for JEI and Jade. None of it goes into the jar.
 neoForge.addModdingDependenciesTo(sourceSets.autotest)
 dependencies {
-    autotestCompileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
-    autotestCompileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
-    if (hasJade && !bare) {
+    autotestCompileOnly "mezz.jei:jei-${jei_mc}-common-api:${jei_version}"
+    autotestCompileOnly "mezz.jei:jei-${jei_mc}-neoforge-api:${jei_version}"
+    if (hasJade) {
         localRuntime files(jadeJar)
     }
 }
@@ -129,7 +122,6 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             minecraft_version_range: minecraft_version_range,
             neo_version            : neo_version,
             neo_version_range      : neo_version_range,
-            loader_version_range   : loader_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,

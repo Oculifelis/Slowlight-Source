@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:venomous_snake_skin"
-  },
+  "ingredient": "aerialhell:venomous_snake_skin",
   "result": {
     "id": "minecraft:leather",
     "count": 1

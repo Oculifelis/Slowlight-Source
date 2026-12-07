@@ -1,7 +1,16 @@
 {
   "variants": {
     "": {
-      "model": "slowlight:block/crimson_rose_glass_connected"
+      "type": "slowlight:connected",
+      "pattern": 2,
+      "textures": {
+        "isolated": "slowlight:block/crimson_rose_glass_ctm_isolated",
+        "all": "slowlight:block/crimson_rose_glass_ctm_all",
+        "h": "slowlight:block/crimson_rose_glass_ctm_h",
+        "v": "slowlight:block/crimson_rose_glass_ctm_v",
+        "inner": "slowlight:block/crimson_rose_glass_ctm_inner",
+        "particle": "slowlight:block/crimson_rose_glass"
+      }
     }
   }
 }

@@ -7,6 +7,7 @@ import dev.slowlight.recipe.AgeingRecipe;
 import dev.slowlight.recipe.TransitRecipe;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
@@ -22,13 +23,13 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -95,7 +96,7 @@ public class WaystoneBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return level.isClientSide ? null : createTickerHelper(type, SlowlightWays.WAYSTONE_BE.get(), WaystoneBlockEntity::serverTick);
+        return level.isClientSide() ? null : createTickerHelper(type, SlowlightWays.WAYSTONE_BE.get(), WaystoneBlockEntity::serverTick);
     }
 
     /** Lights the stone's teal pulse for a couple of seconds. */
@@ -126,23 +127,23 @@ public class WaystoneBlock extends BaseEntityBlock {
             return;
         }
         event.setCanceled(true);
-        event.setCancellationResult(InteractionResult.sidedSuccess(level.isClientSide));
+        event.setCancellationResult(InteractionResult.SUCCESS);
         if (level instanceof ServerLevel server) {
             stone.setName(stack.getHoverName().copy());
             stack.consume(1, player);
-            player.displayClientMessage(Component.translatable("block.slowlight.waystone.named", stone.name()), true);
+            player.sendOverlayMessage(Component.translatable("block.slowlight.waystone.named", stone.name()));
             server.playSound(null, event.getPos(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.BLOCKS, 1.0F, 1.2F);
         }
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
         if (stack.isEmpty() || !(level.getBlockEntity(pos) instanceof WaystoneBlockEntity stone)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
-        if (level.isClientSide || !(level instanceof ServerLevel server)) {
-            return ItemInteractionResult.SUCCESS;
+        if (level.isClientSide() || !(level instanceof ServerLevel server)) {
+            return InteractionResult.SUCCESS;
         }
         WaystoneNetwork net = WaystoneNetwork.get(server.getServer());
         GlobalPos here = stone.here();
@@ -150,7 +151,7 @@ public class WaystoneBlock extends BaseEntityBlock {
         if (stone.pair() == null) {
             if (!pearl) {
                 say(player, "block.slowlight.waystone.unlinked");
-                return ItemInteractionResult.CONSUME;
+                return InteractionResult.CONSUME;
             }
             UUID pair;
             if (stack.is(SlowlightWays.TWIN_PEARL.get())) {
@@ -159,13 +160,13 @@ public class WaystoneBlock extends BaseEntityBlock {
                 HalfPearlItem.Link link = stack.get(SlowlightWays.PEARL_LINK.get());
                 if (link == null) {
                     say(player, "item.slowlight.half_pearl.lost");
-                    return ItemInteractionResult.CONSUME;
+                    return InteractionResult.CONSUME;
                 }
                 pair = link.pair();
             }
             if (!net.join(pair, here)) {
                 say(player, "block.slowlight.waystone.pair_full");
-                return ItemInteractionResult.CONSUME;
+                return InteractionResult.CONSUME;
             }
             stone.setPair(pair);
             boolean twin = stack.is(SlowlightWays.TWIN_PEARL.get());
@@ -182,36 +183,36 @@ public class WaystoneBlock extends BaseEntityBlock {
             server.setBlock(pos, state.setValue(LINKED, true), 3);
             pulse(server, pos, server.getBlockState(pos));
             server.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.2F, 0.8F);
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         if (pearl) {
             say(player, "block.slowlight.waystone.already_linked");
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         Optional<GlobalPos> partner = net.partner(stone.pair(), here);
         if (partner.isEmpty()) {
             say(player, "block.slowlight.waystone.waiting_twin");
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         long now = WaystoneNetwork.now(server.getServer());
         Optional<WaystoneNetwork.Shipment> out = net.outgoing(stone.pair(), here);
         if (out.isPresent()) {
-            player.displayClientMessage(Component.translatable("block.slowlight.waystone.busy",
-                    WaystoneBlockEntity.when(out.get().arriveAt() - now)), true);
-            return ItemInteractionResult.CONSUME;
+            player.sendOverlayMessage(Component.translatable("block.slowlight.waystone.busy",
+                    WaystoneBlockEntity.when(out.get().arriveAt() - now)));
+            return InteractionResult.CONSUME;
         }
         if (!player.hasInfiniteMaterials() && !payPearl(player, stack) && !stone.usePearl()) {
             say(player, "block.slowlight.waystone.needs_pearl");
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         ItemStack sent = stack.copyAndClear();
         if (sent.isEmpty()) {
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         long ticks = dispatch(server, pos, state, stone, partner.get(), sent);
-        player.displayClientMessage(Component.translatable("block.slowlight.waystone.sent",
-                WaystoneBlockEntity.when(ticks)), true);
-        return ItemInteractionResult.CONSUME;
+        player.sendOverlayMessage(Component.translatable("block.slowlight.waystone.sent",
+                WaystoneBlockEntity.when(ticks)));
+        return InteractionResult.CONSUME;
     }
 
     /**
@@ -223,12 +224,12 @@ public class WaystoneBlock extends BaseEntityBlock {
                          ItemStack sent) {
         GlobalPos here = stone.here();
         long now = WaystoneNetwork.now(server.getServer());
-        Optional<TransitRecipe> route = TransitRecipe.find(server.getRecipeManager(), sent, server, here.dimension(),
+        Optional<TransitRecipe> route = TransitRecipe.find(server.recipeAccess(), sent, server, here.dimension(),
                 to.dimension());
         List<ItemStack> items = new ArrayList<>();
         int days = here.dimension().equals(to.dimension()) ? SAME_DIMENSION_DAYS : ACROSS_DAYS;
         if (route.isPresent()) {
-            ItemStack result = route.get().result();
+            ItemStack result = route.get().resultStack();
             int total = result.getCount() * sent.getCount();
             while (total > 0) {
                 int n = Math.min(total, result.getMaxStackSize());
@@ -287,7 +288,7 @@ public class WaystoneBlock extends BaseEntityBlock {
         if (stone.name() != null) {
             msg = Component.translatable("block.slowlight.waystone.named_status", stone.name(), msg);
         }
-        player.displayClientMessage(msg, true);
+        player.sendOverlayMessage(msg);
         return InteractionResult.CONSUME;
     }
 
@@ -304,7 +305,7 @@ public class WaystoneBlock extends BaseEntityBlock {
         long now = WaystoneNetwork.now(server.getServer());
         GlobalPos p = partner.get();
         Component msg = Component.translatable("block.slowlight.waystone.linked_to", p.pos().getX(), p.pos().getY(),
-                p.pos().getZ(), p.dimension().location().getPath());
+                p.pos().getZ(), p.dimension().identifier().getPath());
         Optional<WaystoneNetwork.Shipment> in = net.incoming(stone.pair(), here);
         if (in.isPresent()) {
             msg = Component.translatable("block.slowlight.waystone.incoming", msg,
@@ -314,34 +315,6 @@ public class WaystoneBlock extends BaseEntityBlock {
     }
 
     private static void say(Player player, String key) {
-        player.displayClientMessage(Component.translatable(key), true);
-    }
-
-    @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level instanceof ServerLevel server
-                && level.getBlockEntity(pos) instanceof WaystoneBlockEntity stone) {
-            for (ItemStack item : stone.takeArrived()) {
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), item);
-            }
-            for (ItemStack item : stone.takeStored()) {
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), item);
-            }
-            UUID pair = stone.pair();
-            if (pair != null) {
-                // The stone gives its half back, still knowing where the other stone stands.
-                WaystoneNetwork net = WaystoneNetwork.get(server.getServer());
-                GlobalPos here = stone.here();
-                net.leave(pair, here);
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(),
-                        HalfPearlItem.of(pair, net.partner(pair, here)));
-            }
-        }
-        super.onRemove(state, level, pos, newState, movedByPiston);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("block.slowlight.waystone.tip").withStyle(ChatFormatting.GRAY));
+        player.sendOverlayMessage(Component.translatable(key));
     }
 }

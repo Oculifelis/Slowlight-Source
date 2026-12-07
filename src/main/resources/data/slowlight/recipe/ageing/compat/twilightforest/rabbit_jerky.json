@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:cooked_rabbit"
-  },
+  "ingredient": "minecraft:cooked_rabbit",
   "result": {
     "id": "twilightforest:rabbit_jerky",
     "count": 1

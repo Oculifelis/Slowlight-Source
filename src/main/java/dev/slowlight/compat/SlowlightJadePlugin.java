@@ -11,16 +11,15 @@ import dev.slowlight.block.FlowerPressBlockEntity;
 import dev.slowlight.block.WaystoneBlock;
 import dev.slowlight.block.WaystoneBlockEntity;
 import java.util.List;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import dev.slowlight.block.SandglassBlock;
 import dev.slowlight.block.SandglassBlockEntity;
 // end branch rest
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IBlockComponentProvider;
@@ -41,16 +40,16 @@ import snownee.jade.api.config.IPluginConfig;
  */
 @WailaPlugin
 public class SlowlightJadePlugin implements IWailaPlugin {
-    private static final ResourceLocation KILN = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "patient_kiln");
+    private static final Identifier KILN = Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "patient_kiln");
 
     @Override
     public void register(IWailaCommonRegistration registration) {
-        registration.registerBlockDataProvider(KilnProvider.INSTANCE, PatientKilnBlockEntity.class);
+        registration.registerBlockDataProvider(KilnData.INSTANCE, PatientKilnBlockEntity.class);
         // branch rest
-        registration.registerBlockDataProvider(StatusProvider.SANDGLASS, SandglassBlockEntity.class);
-        registration.registerBlockDataProvider(StatusProvider.URN, KeepsakeUrnBlockEntity.class);
-        registration.registerBlockDataProvider(StatusProvider.PRESS, FlowerPressBlockEntity.class);
-        registration.registerBlockDataProvider(StatusProvider.WAYSTONE, WaystoneBlockEntity.class);
+        registration.registerBlockDataProvider(StatusData.SANDGLASS, SandglassBlockEntity.class);
+        registration.registerBlockDataProvider(StatusData.URN, KeepsakeUrnBlockEntity.class);
+        registration.registerBlockDataProvider(StatusData.PRESS, FlowerPressBlockEntity.class);
+        registration.registerBlockDataProvider(StatusData.WAYSTONE, WaystoneBlockEntity.class);
         // end branch rest
     }
 
@@ -65,13 +64,48 @@ public class SlowlightJadePlugin implements IWailaPlugin {
         // end branch rest
     }
 
-    public enum KilnProvider implements IBlockComponentProvider, IServerDataProvider<BlockAccessor> {
+    // Jade (since 1.21.6) wants the server half and the client half as separate providers sharing one uid.
+    public enum KilnData implements IServerDataProvider<BlockAccessor> {
         INSTANCE;
 
+        public void appendServerData(CompoundTag data, BlockAccessor accessor) {
+            KilnProvider.INSTANCE.appendServerData(data, accessor);
+        }
+
         @Override
+        public Identifier getUid() {
+            return KILN;
+        }
+    }
+
+    public enum StatusData implements IServerDataProvider<BlockAccessor> {
+        SANDGLASS(StatusProvider.SANDGLASS),
+        URN(StatusProvider.URN),
+        PRESS(StatusProvider.PRESS),
+        WAYSTONE(StatusProvider.WAYSTONE);
+
+        private final StatusProvider client;
+
+        StatusData(StatusProvider client) {
+            this.client = client;
+        }
+
+        public void appendServerData(CompoundTag data, BlockAccessor accessor) {
+            client.appendServerData(data, accessor);
+        }
+
+        @Override
+        public Identifier getUid() {
+            return client.getUid();
+        }
+    }
+
+    public enum KilnProvider implements IBlockComponentProvider {
+        INSTANCE;
+
         public void appendServerData(CompoundTag data, BlockAccessor accessor) {
             if (accessor.getBlockEntity() instanceof PatientKilnBlockEntity kiln) {
-                data.putString("SlowlightStatus", Component.Serializer.toJson(kiln.status(), accessor.getLevel().registryAccess()));
+                data.put("SlowlightStatus", accessor.encodeAsNbt(ComponentSerialization.STREAM_CODEC, kiln.status()));
                 ItemStack working = kiln.working();
                 if (!working.isEmpty()) {
                     data.putString("SlowlightWorking", working.getHoverName().getString());
@@ -84,38 +118,34 @@ public class SlowlightJadePlugin implements IWailaPlugin {
             CompoundTag data = accessor.getServerData();
             if (data.contains("SlowlightWorking")) {
                 tooltip.add(Component.translatable("block.slowlight.patient_kiln.jade_working",
-                        data.getString("SlowlightWorking")));
+                        data.getStringOr("SlowlightWorking", "")));
             }
-            if (data.contains("SlowlightStatus")) {
-                Component status = Component.Serializer.fromJson(
-                        data.getString("SlowlightStatus"), accessor.getLevel().registryAccess());
-                if (status != null) {
-                    tooltip.add(status);
-                }
+            Tag status = data.get("SlowlightStatus");
+            if (status != null) {
+                accessor.decodeFromNbt(ComponentSerialization.STREAM_CODEC, status).ifPresent(tooltip::add);
             }
         }
 
         @Override
-        public ResourceLocation getUid() {
+        public Identifier getUid() {
             return KILN;
         }
     }
 
     // branch rest: the Sandglass and Keepsake Urn keep their days on the server too, so their status line comes across
     // the same way the kiln's does.
-    public enum StatusProvider implements IBlockComponentProvider, IServerDataProvider<BlockAccessor> {
+    public enum StatusProvider implements IBlockComponentProvider {
         SANDGLASS("sandglass"),
         URN("keepsake_urn"),
         PRESS("flower_press"),
         WAYSTONE("waystone");
 
-        private final ResourceLocation uid;
+        private final Identifier uid;
 
         StatusProvider(String name) {
-            uid = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, name);
+            uid = Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, name);
         }
 
-        @Override
         public void appendServerData(CompoundTag data, BlockAccessor accessor) {
             List<Component> lines = List.of();
             if (accessor.getBlockEntity() instanceof SandglassBlockEntity glass) {
@@ -128,28 +158,21 @@ public class SlowlightJadePlugin implements IWailaPlugin {
                     && accessor.getLevel() instanceof ServerLevel server) {
                 lines = stone.jadeLines(server);
             }
-            ListTag out = new ListTag();
-            for (Component line : lines) {
-                out.add(StringTag.valueOf(Component.Serializer.toJson(line, accessor.getLevel().registryAccess())));
-            }
-            if (!out.isEmpty()) {
-                data.put("SlowlightLines", out);
+            for (int i = 0; i < lines.size(); i++) {
+                data.put("SlowlightLine" + i, accessor.encodeAsNbt(ComponentSerialization.STREAM_CODEC, lines.get(i)));
             }
         }
 
         @Override
         public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
             CompoundTag data = accessor.getServerData();
-            for (Tag line : data.getList("SlowlightLines", Tag.TAG_STRING)) {
-                Component c = Component.Serializer.fromJson(line.getAsString(), accessor.getLevel().registryAccess());
-                if (c != null) {
-                    tooltip.add(c);
-                }
+            for (int i = 0; data.get("SlowlightLine" + i) != null; i++) {
+                accessor.decodeFromNbt(ComponentSerialization.STREAM_CODEC, data.get("SlowlightLine" + i)).ifPresent(tooltip::add);
             }
         }
 
         @Override
-        public ResourceLocation getUid() {
+        public Identifier getUid() {
             return uid;
         }
     }

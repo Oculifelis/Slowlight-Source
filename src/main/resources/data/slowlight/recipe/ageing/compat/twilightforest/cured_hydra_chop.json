@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:hydra_chop"
-  },
+  "ingredient": "twilightforest:hydra_chop",
   "result": {
     "id": "slowlight:cured_hydra_chop",
     "count": 1

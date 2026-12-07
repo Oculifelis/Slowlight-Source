@@ -6,28 +6,35 @@ import com.mojang.math.Axis;
 import dev.slowlight.block.SandglassBlock;
 import dev.slowlight.block.SandglassBlockEntity;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.core.BlockPos;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.Direction;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
-import net.neoforged.neoforge.client.RenderTypeHelper;
+import net.minecraft.util.ARGB;
+import net.minecraft.world.level.CardinalLighting;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.data.AtlasIds;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.model.data.ModelData;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The Sandglass turning over. While the block is TURNING its own model stands aside and this draws the glass as it was
@@ -36,39 +43,76 @@ import net.neoforged.neoforge.client.model.data.ModelData;
  *
  * <p>While it runs, the model in the world has no sand in it and this draws the sand instead, its height worked out
  * from the clock every frame, so the top sinks and the heap grows a hair at a time and the thread through the neck
- * keeps falling (the reviewer 2026-11-16: "the sand needs to actually continuously drain even if its such miniscule amount
- * of movement"). The shapes are the generated models' own (tools/make_models.py, sandglass).
+ * keeps falling. The shapes are the generated models' own (tools/make_models.py, sandglass).
  *
- * <p>The tumbling glass is lit the way the world lights the resting block: it is tesselated by the block renderer at its
- * own spot, with the same face shading, smooth light and ambient occlusion, and drawn through the moving-block render
- * types, so the first and last frames of the turn match the block in the world. While it swings, each face is shaded by
- * the way it faces now, and the occlusion fades out towards the half turn and back in as it lands, so nothing jumps in
- * brightness.
+ * <p>The tumbling glass is lit the way the world lights the resting block: it is tesselated by the same block renderer,
+ * with the same face shading, smooth light and ambient occlusion, so the first and last frames of the turn match the
+ * block in the world. While it swings, each face is shaded by the way it faces now, and the occlusion fades out towards
+ * the half turn and back in as it lands, so nothing jumps in brightness. Emissive faces (the sand) keep their glow.
  */
-public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEntity> {
+public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEntity, SandglassRenderer.State> {
     /** Ticks the landed glass is still drawn here after the turn ends. */
     private static final int LANDING_TICKS = 3;
+
+    private @Nullable ModelBlockRenderer tesselator;
+    private boolean tesselatorAo;
 
     public SandglassRenderer(BlockEntityRendererProvider.Context context) {
     }
 
+    /** One quad of the glass as the world would light it at rest: per corner colour (shade times occlusion) and light. */
+    public record LitQuad(BakedQuad quad, int c0, int c1, int c2, int c3, int l0, int l1, int l2, int l3) {
+        int color(int v) {
+            return switch (v) { case 0 -> c0; case 1 -> c1; case 2 -> c2; default -> c3; };
+        }
+
+        int light(int v) {
+            return switch (v) { case 0 -> l0; case 1 -> l1; case 2 -> l2; default -> l3; };
+        }
+    }
+
+    public static class State extends BlockEntityRenderState {
+        public final List<LitQuad> glass = new ArrayList<>();
+        public CardinalLighting cardinal = CardinalLighting.DEFAULT;
+        public boolean turning;
+        /** How far through the turn, 0 to 1. */
+        public float t;
+        /** Sand still on top while running, 1 to 0; below 0 when none is drawn. */
+        public float sand = -1.0F;
+        public float time;
+        /** Past halfway: the landed glass is drawn, turned back the rest of the way. */
+        public boolean second;
+        public boolean landing;
+        /** Sand on top in the landed glass while it is drawn mid-turn; below 0 when none. */
+        public float turnSand = -1.0F;
+    }
+
     @Override
-    public void render(SandglassBlockEntity glass, float partialTick, PoseStack pose, MultiBufferSource buffers,
-                       int packedLight, int packedOverlay) {
-        BlockState state = glass.getBlockState();
+    public State createRenderState() {
+        return new State();
+    }
+
+    @Override
+    public void extractRenderState(SandglassBlockEntity glass, State state, float partialTicks, Vec3 camera,
+                                   ModelFeatureRenderer.@Nullable CrumblingOverlay breakProgress) {
+        BlockEntityRenderer.super.extractRenderState(glass, state, partialTicks, camera, breakProgress);
+        BlockState block = glass.getBlockState();
+        state.turning = false;
+        state.sand = -1.0F;
+        state.turnSand = -1.0F;
         // Just landed: the world's own model of it is rebuilt a frame or two later, so the landed glass is drawn here
         // until then, or it blinks out for a frame at the end of the turn.
-        if (glass.getLevel() != null && !state.getValue(SandglassBlock.TURNING) && glass.turnSeenAt >= 0L) {
+        if (glass.getLevel() != null && !block.getValue(SandglassBlock.TURNING) && glass.turnSeenAt >= 0L) {
             glass.landedAt = glass.getLevel().getGameTime();
         }
         boolean landing = glass.getLevel() != null && glass.landedAt >= 0L
                 && glass.getLevel().getGameTime() - glass.landedAt < LANDING_TICKS;
-        if (glass.getLevel() == null || !state.getValue(SandglassBlock.TURNING)) {
+        if (glass.getLevel() == null || !block.getValue(SandglassBlock.TURNING)) {
             glass.turnSeenAt = -1L;
-            if (glass.getLevel() != null && state.getValue(SandglassBlock.RUNNING)) {
-                float top = glass.sandOnTop(partialTick);
-                drawSand(pose, buffers.getBuffer(RenderType.cutout()), top < 0.0F ? 1.0F : top,
-                        glass.getLevel().getGameTime() + partialTick);
+            if (glass.getLevel() != null && block.getValue(SandglassBlock.RUNNING)) {
+                float top = glass.sandOnTop(partialTicks);
+                state.sand = top < 0.0F ? 1.0F : top;
+                state.time = glass.getLevel().getGameTime() + partialTicks;
             }
             if (!landing) {
                 return;
@@ -76,57 +120,53 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
         } else {
             glass.landedAt = -1L;
         }
-        float now = glass.getLevel().getGameTime() + partialTick;
+        float now = glass.getLevel().getGameTime() + partialTicks;
         // The client only sees the state flip; the turn is timed from the first frame that shows it.
         if (!landing && (glass.turnSeenAt < 0L || now - glass.turnSeenAt > SandglassBlock.TURN_TICKS + 20)) {
             glass.turnSeenAt = glass.getLevel().getGameTime();
         }
-        float t = landing ? 1.0F : Mth.clamp((now - glass.turnSeenAt) / (SandglassBlock.TURN_TICKS - 2), 0.0F, 1.0F);
-        // Eased: it is lifted, swings, and settles.
-        float eased = t * t * (3.0F - 2.0F * t);
-        BlockState before = state.setValue(SandglassBlock.TURNING, false).setValue(SandglassBlock.SAND, 0)
+        state.t = landing ? 1.0F : Mth.clamp((now - glass.turnSeenAt) / (SandglassBlock.TURN_TICKS - 2), 0.0F, 1.0F);
+        BlockState before = block.setValue(SandglassBlock.TURNING, false).setValue(SandglassBlock.SAND, 0)
                 .setValue(SandglassBlock.RUNNING, false).setValue(SandglassBlock.POWERED, false);
-        // Past halfway it is drawn as it will land and turned back the rest of the way, so nothing changes when the
-        // world takes over drawing it: the one swap happens edge-on, mid-swing.
-        boolean second = eased >= 0.5F;
-        BlockState shown = second ? state.setValue(SandglassBlock.TURNING, false).setValue(SandglassBlock.POWERED, false)
-                : before;
-        float degrees = second ? 180.0F * eased - 180.0F : 180.0F * eased;
-        Quaternionf turn = Axis.XP.rotationDegrees(degrees);
-        // The resting occlusion and smooth light are kept at the ends and fade out edge-on, where the models swap.
-        float w = Math.abs(Mth.cos(degrees * Mth.DEG_TO_RAD));
-        pose.pushPose();
-        // Lift it clear of the floor while its corners swing past (a 12px frame reaches 10px from its middle).
-        pose.translate(0.5D, 0.5D + Mth.sin(t * Mth.PI) * 0.16F, 0.5D);
-        pose.mulPose(turn);
-        if (landing) {
-            // The world's own model may already be drawn here: sit just inside it so the two never flicker.
-            pose.scale(0.998F, 0.998F, 0.998F);
+        float eased = state.t * state.t * (3.0F - 2.0F * state.t);
+        state.second = eased >= 0.5F;
+        state.landing = landing;
+        BlockState shown = state.second
+                ? block.setValue(SandglassBlock.TURNING, false).setValue(SandglassBlock.POWERED, false) : before;
+        if (state.second && !landing && shown.getValue(SandglassBlock.RUNNING)) {
+            float top = glass.sandOnTop(partialTicks);
+            state.turnSand = top < 0.0F ? 1.0F : top;
+            state.time = now;
         }
-        pose.translate(-0.5D, -0.5D, -0.5D);
-        renderGlass(glass, shown, pose, buffers, packedLight, packedOverlay, turn, w);
-        if (second && !landing && shown.getValue(SandglassBlock.RUNNING)) {
-            float top = glass.sandOnTop(partialTick);
-            drawSand(pose, buffers.getBuffer(RenderType.cutout()), top < 0.0F ? 1.0F : top, now);
-        }
-        pose.popPose();
+        tesselate(glass, shown, state);
+        state.turning = true;
     }
 
-    /** The glass as the chunk renderer would draw it at its own spot, under the pose's turn. */
-    private static void renderGlass(SandglassBlockEntity glass, BlockState shown, PoseStack pose, MultiBufferSource buffers,
-                                    int packedLight, int packedOverlay, Quaternionf turn, float w) {
-        BlockAndTintGetter level = glass.getLevel();
-        BlockPos pos = glass.getBlockPos();
-        BlockRenderDispatcher dispatcher = Minecraft.getInstance().getBlockRenderer();
-        BakedModel model = dispatcher.getBlockModel(shown);
-        long seed = shown.getSeed(pos);
-        RandomSource random = RandomSource.create(seed);
-        for (RenderType type : model.getRenderTypes(shown, random, ModelData.EMPTY)) {
-            VertexConsumer out = new TurnLit(buffers.getBuffer(RenderTypeHelper.getMovingBlockRenderType(type)), level, turn,
-                    w, packedLight);
-            dispatcher.getModelRenderer().tesselateBlock(level, model, shown, pos, pose, out, false, random, seed,
-                    packedOverlay, ModelData.EMPTY, type);
+    /** Tesselates the glass as the chunk renderer would at its own spot, keeping each quad's corner colours and light. */
+    private void tesselate(SandglassBlockEntity glass, BlockState shown, State state) {
+        state.glass.clear();
+        if (!(glass.getLevel() instanceof ClientLevel level)) {
+            return;
         }
+        Minecraft mc = Minecraft.getInstance();
+        boolean ao = mc.options.ambientOcclusion().get();
+        if (tesselator == null || tesselatorAo != ao) {
+            tesselator = new ModelBlockRenderer(ao, false, mc.getBlockColors());
+            tesselatorAo = ao;
+        }
+        state.cardinal = level.cardinalLighting();
+        BlockStateModel model = mc.getModelManager().getBlockStateModelSet().get(shown);
+        tesselator.tesselateBlock((x, y, z, quad, in) -> state.glass.add(new LitQuad(quad,
+                        in.getColor(0), in.getColor(1), in.getColor(2), in.getColor(3),
+                        in.getLightCoords(0), in.getLightCoords(1), in.getLightCoords(2), in.getLightCoords(3))),
+                0.0F, 0.0F, 0.0F, level, glass.getBlockPos(), shown, model, shown.getSeed(glass.getBlockPos()));
+    }
+
+    /** The world's face shading for a face whose normal points along {@code n}, blended between the six sides. */
+    static float shadeFor(CardinalLighting c, Vector3f n) {
+        return n.x * n.x * (n.x < 0 ? c.west() : c.east())
+                + n.y * n.y * (n.y < 0 ? c.down() : c.up())
+                + n.z * n.z * (n.z < 0 ? c.north() : c.south());
     }
 
     /** Packed light from {@code a} towards {@code b}: all of {@code a} at w = 1, all of {@code b} at w = 0. */
@@ -136,69 +176,95 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
         return (sky << 16) | block;
     }
 
-    /**
-     * Passes the block renderer's quads on with each face shaded by where it points after the turn, and the resting
-     * occlusion and smooth light kept by {@code w} (1 at rest, 0 edge-on).
-     */
-    private static final class TurnLit implements VertexConsumer {
-        private final VertexConsumer out;
-        private final BlockAndTintGetter level;
-        private final Quaternionf turn;
-        private final float w;
-        private final int flatLight;
-        private final Vector3f n = new Vector3f();
-
-        TurnLit(VertexConsumer out, BlockAndTintGetter level, Quaternionf turn, float w, int flatLight) {
-            this.out = out;
-            this.level = level;
-            this.turn = turn;
-            this.w = w;
-            this.flatLight = flatLight;
+    /** Packed light raised to at least {@code emission} in both halves, as an emissive face is lit. */
+    private static int withEmission(int light, int emission) {
+        if (emission <= 0) {
+            return light;
         }
-
-        /** The world's face shading for a face whose normal points along {@code v}, blended between the six sides. */
-        private float shadeFor(Vector3f v) {
-            return v.x * v.x * level.getShade(v.x < 0 ? Direction.WEST : Direction.EAST, true)
-                    + v.y * v.y * level.getShade(v.y < 0 ? Direction.DOWN : Direction.UP, true)
-                    + v.z * v.z * level.getShade(v.z < 0 ? Direction.NORTH : Direction.SOUTH, true);
-        }
-
-        @Override
-        public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float[] brightness, float r, float g, float b, float a,
-                                int[] lightmap, int overlay, boolean readColor) {
-            Direction dir = quad.getDirection();
-            float restShade = level.getShade(dir, quad.isShade());
-            float nowShade = quad.isShade()
-                    ? shadeFor(turn.transform(n.set(dir.getStepX(), dir.getStepY(), dir.getStepZ()))) : restShade;
-            float[] bright = new float[brightness.length];
-            int[] light = new int[lightmap.length];
-            for (int v = 0; v < bright.length; v++) {
-                // the corner's brightness is shade x occlusion: take the occlusion back out
-                float occlusion = restShade <= 0.0F ? 1.0F : Math.min(1.0F, brightness[v] / restShade);
-                bright[v] = nowShade * (1.0F + (occlusion - 1.0F) * w);
-            }
-            for (int v = 0; v < light.length; v++) {
-                light[v] = lerpLight(lightmap[v], flatLight, w);
-            }
-            out.putBulkData(pose, quad, bright, r, g, b, a, light, overlay, readColor);
-        }
-
-        @Override public VertexConsumer addVertex(float x, float y, float z) { out.addVertex(x, y, z); return this; }
-        @Override public VertexConsumer setColor(int r, int g, int b, int a) { out.setColor(r, g, b, a); return this; }
-        @Override public VertexConsumer setUv(float u, float v) { out.setUv(u, v); return this; }
-        @Override public VertexConsumer setUv1(int u, int v) { out.setUv1(u, v); return this; }
-        @Override public VertexConsumer setUv2(int u, int v) { out.setUv2(u, v); return this; }
-        @Override public VertexConsumer setNormal(float x, float y, float z) { out.setNormal(x, y, z); return this; }
+        int e = emission << 4;
+        return (Math.max(light >>> 16, e) << 16) | Math.max(light & 0xFFFF, e);
     }
 
-    private static final ResourceLocation SAND = ResourceLocation.fromNamespaceAndPath("slowlight", "block/sandglass_sand");
+    /**
+     * Draws the tesselated glass under the pose's turn. {@code w} is how much of the resting occlusion and smooth light
+     * is kept (1 at rest, 0 edge-on); faces are shaded by where they point after {@code turn}.
+     */
+    private static void drawGlass(PoseStack.Pose pose, VertexConsumer out, List<LitQuad> quads, boolean translucent,
+                                  CardinalLighting cardinal, Quaternionf turn, float w, int flatLight) {
+        Vector3f n = new Vector3f(), pos = new Vector3f(), normal = new Vector3f();
+        for (LitQuad lit : quads) {
+            BakedQuad quad = lit.quad();
+            if ((quad.materialInfo().layer() == ChunkSectionLayer.TRANSLUCENT) != translucent) {
+                continue;
+            }
+            Direction dir = quad.direction();
+            boolean shade = quad.materialInfo().shade();
+            float restShade = shade ? cardinal.byFace(dir) : cardinal.up();
+            float nowShade = shade ? shadeFor(cardinal, turn.transform(n.set(dir.getStepX(), dir.getStepY(), dir.getStepZ()))) : cardinal.up();
+            int flat = withEmission(flatLight, quad.materialInfo().lightEmission());
+            pose.transformNormal(normal.set(dir.getStepX(), dir.getStepY(), dir.getStepZ()), normal);
+            for (int v = 0; v < 4; v++) {
+                int c = lit.color(v);
+                // the corner's colour is tint x shade x occlusion: take the occlusion back out of the brightest channel
+                float rest = Math.max(ARGB.red(c), Math.max(ARGB.green(c), ARGB.blue(c))) / 255.0F;
+                float occlusion = restShade <= 0.0F ? 1.0F : Math.min(1.0F, rest / restShade);
+                float target = nowShade * (1.0F + (occlusion - 1.0F) * w);
+                int color = rest <= 0.0F ? c : ARGB.scaleRGB(c, target / rest);
+                int light = lerpLight(lit.light(v), flat, w);
+                pose.pose().transformPosition(quad.position(v), pos);
+                long uv = quad.packedUV(v);
+                out.addVertex(pos.x(), pos.y(), pos.z(), color, UVPair.unpackU(uv), UVPair.unpackV(uv),
+                        OverlayTexture.NO_OVERLAY, light, normal.x(), normal.y(), normal.z());
+            }
+        }
+    }
+
+    @Override
+    public void submit(State state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
+        if (state.sand >= 0.0F) {
+            float top = state.sand, time = state.time;
+            TextureAtlasSprite sprite = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getSprite(SAND);
+            collector.submitCustomGeometry(pose, RenderTypes.cutoutMovingBlock(), (last, vc) -> drawSand(last, vc, sprite, top, time));
+        }
+        if (!state.turning || state.glass.isEmpty()) {
+            return;
+        }
+        float t = state.t;
+        // Eased: it is lifted, swings, and settles.
+        float eased = t * t * (3.0F - 2.0F * t);
+        float degrees = state.second ? 180.0F * eased - 180.0F : 180.0F * eased;
+        Quaternionf turn = Axis.XP.rotationDegrees(degrees);
+        // The resting occlusion and smooth light are kept at the ends and fade out edge-on, where the models swap.
+        float w = Math.abs(Mth.cos(degrees * Mth.DEG_TO_RAD));
+        pose.pushPose();
+        // Lift it clear of the floor while its corners swing past (a 12px frame reaches 10px from its middle).
+        pose.translate(0.5D, 0.5D + Mth.sin(t * Mth.PI) * 0.16F, 0.5D);
+        pose.mulPose(turn);
+        if (state.landing) {
+            // The world's own model may already be drawn here: sit just inside it so the two never flicker.
+            pose.scale(0.998F, 0.998F, 0.998F);
+        }
+        pose.translate(-0.5D, -0.5D, -0.5D);
+        List<LitQuad> quads = List.copyOf(state.glass);
+        CardinalLighting cardinal = state.cardinal;
+        int flat = state.lightCoords;
+        collector.submitCustomGeometry(pose, RenderTypes.cutoutMovingBlock(), (last, vc) -> drawGlass(last, vc, quads, false, cardinal, turn, w, flat));
+        collector.submitCustomGeometry(pose, RenderTypes.translucentMovingBlock(), (last, vc) -> drawGlass(last, vc, quads, true, cardinal, turn, w, flat));
+        if (state.turnSand >= 0.0F) {
+            float top = state.turnSand, time = state.time;
+            TextureAtlasSprite sprite = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getSprite(SAND);
+            collector.submitCustomGeometry(pose, RenderTypes.cutoutMovingBlock(), (last, vc) -> drawSand(last, vc, sprite, top, time));
+        }
+        pose.popPose();
+    }
+
+    private static final Identifier SAND = Identifier.fromNamespaceAndPath("slowlight", "block/sandglass_sand");
 
     /** Pixels of sand in a full bulb: base, belly and shoulder (1 + 3 + 1), filled from the bottom up. */
     private static final float FILL = 5.0F;
 
     /** The sand, `top` of it (1 to 0) still in the upper bulb, the rest in the lower, heaped in the middle. */
-    static void drawSand(PoseStack pose, VertexConsumer out, float top, float time) {
-        TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(SAND);
+    static void drawSand(PoseStack.Pose pose, VertexConsumer out, TextureAtlasSprite sprite, float top, float time) {
         float bottom = 1.0F - top;
         // Each bulb holds FILL pixels of sand: its 1px base, the 3px belly and the 1px shoulder. Both bulbs fill and
         // empty strictly by the clock, so a glass that has just turned shows no sand at all in its lower bulb.
@@ -237,12 +303,11 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
     }
 
     /** A sand box in sixteenths, lit full (it glows, like the model's), sides always, top only when asked. */
-    private static void box(PoseStack pose, VertexConsumer out, TextureAtlasSprite sprite, float x0, float y0, float z0,
+    private static void box(PoseStack.Pose p, VertexConsumer out, TextureAtlasSprite sprite, float x0, float y0, float z0,
                             float x1, float y1, float z1, boolean ends, float scroll) {
         if (y1 - y0 < 0.001F) {
             return;
         }
-        PoseStack.Pose p = pose.last();
         float a = x0 / 16, b = y0 / 16, c = z0 / 16, d = x1 / 16, e = y1 / 16, f = z1 / 16;
         // north (-z), south (+z), west (-x), east (+x)
         quad(p, out, sprite, d, b, c, a, b, c, a, e, c, d, e, c, 0, 0, -1, 16 - x1, 16 - y1, 16 - x0, 16 - y0, scroll);
@@ -276,6 +341,6 @@ public class SandglassRenderer implements BlockEntityRenderer<SandglassBlockEnti
     private static void vertex(PoseStack.Pose p, VertexConsumer out, float x, float y, float z, float u, float v,
                                float nx, float ny, float nz) {
         out.addVertex(p, x, y, z).setColor(255, 255, 255, 255).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(LightTexture.FULL_BRIGHT).setNormal(p, nx, ny, nz);
+                .setLight(LightCoordsUtil.pack(15, 15)).setNormal(p, nx, ny, nz);
     }
 }

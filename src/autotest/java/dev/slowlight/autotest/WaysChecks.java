@@ -15,7 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -104,7 +104,7 @@ public final class WaysChecks {
         level.setBlock(b, SlowlightWays.WAYSTONE.get().defaultBlockState(), 3);
         click(level, player, a, new ItemStack(SlowlightWays.TWIN_PEARL.get()), false);
         ItemStack half = ItemStack.EMPTY;
-        for (ItemStack s : player.getInventory().items) {
+        for (ItemStack s : player.getInventory().getNonEquipmentItems()) {
             if (s.is(SlowlightWays.HALF_PEARL.get())) {
                 half = s;
             }
@@ -138,7 +138,7 @@ public final class WaysChecks {
 
         click(level, player, A, new ItemStack(SlowlightWays.TWIN_PEARL.get()), false);
         ItemStack half = ItemStack.EMPTY;
-        for (ItemStack s : player.getInventory().items) {
+        for (ItemStack s : player.getInventory().getNonEquipmentItems()) {
             if (s.is(SlowlightWays.HALF_PEARL.get())) {
                 half = s;
             }
@@ -231,7 +231,7 @@ public final class WaysChecks {
 
     private static int pearls(ServerPlayer player) {
         int n = 0;
-        for (ItemStack s : player.getInventory().items) {
+        for (ItemStack s : player.getInventory().getNonEquipmentItems()) {
             if (s.is(SlowlightWays.CHORUS_PEARL.get())) {
                 n += s.getCount();
             }
@@ -274,7 +274,7 @@ public final class WaysChecks {
                 "display_pedestal", "hollowstone_wall", "ageing/chorus_pearl", "ageing/crimson_mosaic_glass",
                 "transit/starglass", "transit/unfalling_feather", "stonecutting/hollowstone_slab_from_hollowstone",
                 "stonecutting/warped_rose_glass_from_warped_mosaic_glass")) {
-            check("ways.recipe." + id, recipes.byKey(ResourceLocation.fromNamespaceAndPath("slowlight", id)).isPresent(), id);
+            check("ways.recipe." + id, recipes.byKey(ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath("slowlight", id))).isPresent(), id);
         }
         ResourceKey<Level> over = Level.OVERWORLD;
         ResourceKey<Level> nether = Level.NETHER;
@@ -283,25 +283,25 @@ public final class WaysChecks {
         route(recipes, level, Items.GLASS, over, over, null);
         route(recipes, level, Items.GLASS, end, nether, "minecraft:tinted_glass");
         route(recipes, level, Items.FEATHER, end, nether, "slowlight:unfalling_feather");
-        route(recipes, level, Items.RED_STAINED_GLASS, over, nether, "slowlight:crimson_mosaic_glass");
+        route(recipes, level, Items.STAINED_GLASS.red(), over, nether, "slowlight:crimson_mosaic_glass");
         route(recipes, level, Items.APPLE, end, over, "slowlight:wandering_apple");
 
         check("ways.walls_tag", SlowlightWays.HOLLOWSTONE_WALL.get().defaultBlockState().is(BlockTags.WALLS)
                 && new ItemStack(SlowlightWays.HOLLOWSTONE_WALL.get()).is(ItemTags.WALLS), "Hollowstone Wall in #walls");
         check("ways.nether_glass_count", SlowlightWays.NETHER_GLASS.size() == 12, SlowlightWays.NETHER_GLASS.size() + " Nether glasses");
         check("ways.curios_charm", server.getResourceManager().getResource(
-                ResourceLocation.fromNamespaceAndPath("slowlight", "curios/entities/unfalling_feather.json")).isPresent(),
+                Identifier.fromNamespaceAndPath("slowlight", "curios/entities/unfalling_feather.json")).isPresent(),
                 "the charm slot file ships");
         check("ways.kubejs_schema", server.getResourceManager().getResource(
-                ResourceLocation.fromNamespaceAndPath("slowlight", "kubejs/recipe_schema/transit.json")).isPresent(),
+                Identifier.fromNamespaceAndPath("slowlight", "kubejs/recipe_schema/transit.json")).isPresent(),
                 "KubeJS transit schema ships");
     }
 
     private static void route(net.minecraft.world.item.crafting.RecipeManager recipes, ServerLevel level, Item item,
                               ResourceKey<Level> from, ResourceKey<Level> to, String expected) {
         Optional<TransitRecipe> r = TransitRecipe.find(recipes, new ItemStack(item), level, from, to);
-        String got = r.map(x -> BuiltInRegistries.ITEM.getKey(x.result().getItem()).toString()).orElse(null);
-        String name = BuiltInRegistries.ITEM.getKey(item).getPath() + "." + from.location().getPath() + "_to_" + to.location().getPath();
+        String got = r.map(x -> BuiltInRegistries.ITEM.getKey(x.resultStack().getItem()).toString()).orElse(null);
+        String name = BuiltInRegistries.ITEM.getKey(item).getPath() + "." + from.identifier().getPath() + "_to_" + to.identifier().getPath();
         check("ways.route." + name, java.util.Objects.equals(got, expected), name + " -> " + got + " (expected " + expected + ")");
     }
 }

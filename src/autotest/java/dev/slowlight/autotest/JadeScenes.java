@@ -17,7 +17,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
 import static dev.slowlight.autotest.ServerChecks.check;
 
 /**
@@ -83,11 +84,11 @@ public final class JadeScenes {
         b.setPair(pair);
         net.join(pair, a.here());
         net.join(pair, b.here());
-        IItemHandler top = level.getCapability(Capabilities.ItemHandler.BLOCK, STONE, Direction.UP);
+        ResourceHandler<ItemResource> top = level.getCapability(Capabilities.Item.BLOCK, STONE, Direction.UP);
         boolean ok = top != null;
         if (ok) {
-            top.insertItem(0, new ItemStack(SlowlightWays.CHORUS_PEARL.get(), 12), false);
-            top.insertItem(1, new ItemStack(Items.BREAD, 20), false);
+            Caps.insert(top, 0, new ItemStack(SlowlightWays.CHORUS_PEARL.get(), 12), false);
+            Caps.insert(top, 1, new ItemStack(Items.BREAD, 20), false);
         }
         check("jade.waystone_scene", ok && a.pearls() == 12 && a.outbox().getCount() == 20,
                 "a paired stone with 12 pearls and 20 bread in the outbox");

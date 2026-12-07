@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:mud_bricks"
-  },
+  "ingredient": "aerialhell:mud_bricks",
   "result": {
     "id": "aerialhell:mossy_mud_bricks",
     "count": 1

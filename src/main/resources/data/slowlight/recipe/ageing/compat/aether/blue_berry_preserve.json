@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aether:blue_berry"
-  },
+  "ingredient": "aether:blue_berry",
   "result": {
     "id": "slowlight:blue_berry_preserve",
     "count": 1

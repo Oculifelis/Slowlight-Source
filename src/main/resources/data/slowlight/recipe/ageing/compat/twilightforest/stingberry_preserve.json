@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:stingberry"
-  },
+  "ingredient": "twilightforest:stingberry",
   "result": {
     "id": "slowlight:stingberry_preserve",
     "count": 1

@@ -9,8 +9,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -35,8 +37,8 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
     public static final int[] SEAL_DAYS = {1, 2, 3, 4, 5, 6, 7, 10, 14, 21, 30};
     private static final int[] NO_SLOTS = new int[0];
     private static final int[] ALL_SLOTS = {0, 1, 2, 3, 4, 5, 6, 7, 8};
-    private static final ResourceLocation KEEPSAKE = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "keepsake");
-    private static final ResourceLocation LONG_SEAL = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "long_seal");
+    private static final Identifier KEEPSAKE = Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "keepsake");
+    private static final Identifier LONG_SEAL = Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "long_seal");
     /** A seal at least this long earns the long-seal advancement when opened. */
     public static final int LONG_SEAL_DAYS = 30;
 
@@ -96,7 +98,7 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
         if (ripe && player instanceof ServerPlayer sp) {
             ripe = false;
             setChanged();
-            AdvancementHolder adv = sp.server.getAdvancements().get(KEEPSAKE);
+            AdvancementHolder adv = sp.level().getServer().getAdvancements().get(KEEPSAKE);
             if (adv != null) {
                 sp.getAdvancements().award(adv, "opened");
             }
@@ -172,23 +174,32 @@ public class KeepsakeUrnBlockEntity extends BaseContainerBlockEntity implements 
     // ---- saving -------------------------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        ContainerHelper.saveAllItems(tag, items, registries);
-        tag.putInt("Planned", planned);
-        tag.putLong("OpensAt", opensAt);
-        tag.putBoolean("Ripe", ripe);
-        tag.putInt("RanDays", ranDays);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        ContainerHelper.saveAllItems(output, items);
+        output.putInt("Planned", planned);
+        output.putLong("OpensAt", opensAt);
+        output.putBoolean("Ripe", ripe);
+        output.putInt("RanDays", ranDays);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
         items = NonNullList.withSize(SLOTS, ItemStack.EMPTY);
-        ContainerHelper.loadAllItems(tag, items, registries);
-        planned = tag.contains("Planned") ? tag.getInt("Planned") : 7;
-        opensAt = tag.contains("OpensAt") ? tag.getLong("OpensAt") : -1L;
-        ripe = tag.getBoolean("Ripe");
-        ranDays = tag.getInt("RanDays");
+        ContainerHelper.loadAllItems(input, items);
+        planned = input.getIntOr("Planned", 7);
+        opensAt = input.getLongOr("OpensAt", -1L);
+        ripe = input.getBooleanOr("Ripe", false);
+        ranDays = input.getIntOr("RanDays", 0);
+    }
+
+    /** The loot table drops the urn itself only when unsealed; sealed, the urn cracks (bricks) and spills. */
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (sealed() && level != null) {
+            level.playSound(null, pos, SoundEvents.DECORATED_POT_SHATTER, SoundSource.BLOCKS, 1.0F, 0.9F);
+        }
+        super.preRemoveSideEffects(pos, state);
     }
 }

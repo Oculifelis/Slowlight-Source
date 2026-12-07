@@ -40,7 +40,7 @@ public class EmberKilnBlock extends PatientKilnBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return null;
         }
         return createTickerHelper(type, SlowlightBlockEntities.EMBER_KILN.get(), PatientKilnBlockEntity::serverTick);
@@ -59,8 +59,4 @@ public class EmberKilnBlock extends PatientKilnBlock {
                 0.0D, 0.01D, 0.0D);
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("block.slowlight.ember_kiln.tip").withStyle(ChatFormatting.GRAY));
-    }
 }

@@ -6,6 +6,11 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.Containers;
+import net.minecraft.world.entity.ContainerUser;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -26,9 +31,12 @@ import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
-import org.jetbrains.annotations.Nullable;
+import net.neoforged.neoforge.transfer.DelegatingResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The lower half of a locker: its items, its lock and its door. Its size comes from the
@@ -41,7 +49,7 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     private ItemStack lock = ItemStack.EMPTY;
     private boolean lockedOnClient;
     private final ChestLidController door = new ChestLidController();
-    private final IItemHandler handler = new Guarded(this);
+    private final ResourceHandler<ItemResource> handler = new Guarded(this);
     private final ContainerOpenersCounter openers = new ContainerOpenersCounter() {
         @Override
         protected void onOpen(Level level, BlockPos pos, BlockState state) {
@@ -59,7 +67,7 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
         }
 
         @Override
-        protected boolean isOwnContainer(Player player) {
+        public boolean isOwnContainer(Player player) {
             if (player.containerMenu instanceof LockerMenu menu) {
                 return menu.container() == LockerBlockEntity.this
                         || menu.container() instanceof CompoundContainer both && both.contains(LockerBlockEntity.this);
@@ -114,16 +122,30 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     }
 
     @Override
-    public void startOpen(Player player) {
-        if (!remove && !player.isSpectator()) {
-            openers.incrementOpeners(player, level, worldPosition, getBlockState());
+    public void startOpen(ContainerUser user) {
+        if (!remove && !user.getLivingEntity().isSpectator()) {
+            openers.incrementOpeners(user.getLivingEntity(), level, worldPosition, getBlockState(),
+                    user.getContainerInteractionRange());
         }
     }
 
     @Override
-    public void stopOpen(Player player) {
-        if (!remove && !player.isSpectator()) {
-            openers.decrementOpeners(player, level, worldPosition, getBlockState());
+    public void stopOpen(ContainerUser user) {
+        if (!remove && !user.getLivingEntity().isSpectator()) {
+            openers.decrementOpeners(user.getLivingEntity(), level, worldPosition, getBlockState());
+        }
+    }
+
+    @Override
+    public List<ContainerUser> getEntitiesWithContainerOpen() {
+        return openers.getEntitiesWithContainerOpen(level, worldPosition);
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        if (level != null) {
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), takeLock());
         }
     }
 
@@ -139,7 +161,7 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
             return;
         }
         level.playSound(null, worldPosition.getX() + 0.5, worldPosition.getY() + 1.0, worldPosition.getZ() + 0.5,
-                sound, SoundSource.BLOCKS, 0.5F, level.random.nextFloat() * 0.1F + 0.9F);
+                sound, SoundSource.BLOCKS, 0.5F, level.getRandom().nextFloat() * 0.1F + 0.9F);
     }
 
     // --- the door ---
@@ -165,7 +187,7 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     // --- the lock ---
 
     public boolean isLocked() {
-        return level != null && level.isClientSide ? lockedOnClient : !lock.isEmpty();
+        return level != null && level.isClientSide() ? lockedOnClient : !lock.isEmpty();
     }
 
     /** Locked, or paired with a locked locker. */
@@ -208,60 +230,69 @@ public class LockerBlockEntity extends RandomizableContainerBlockEntity {
     }
 
     /** What hoppers, pipes and funnels see: the items, unless the locker is locked. */
-    public IItemHandler itemHandler() {
+    public ResourceHandler<ItemResource> itemHandler() {
         return handler;
     }
 
-    private static final class Guarded extends InvWrapper {
+    private static final class Guarded extends DelegatingResourceHandler<ItemResource> {
         private final LockerBlockEntity be;
 
         Guarded(LockerBlockEntity be) {
-            super(be);
+            super(() -> VanillaContainerWrapper.of(be));
             this.be = be;
         }
 
         @Override
-        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            return be.guarded() ? stack : super.insertItem(slot, stack, simulate);
+        public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+            return be.guarded() ? 0 : super.insert(index, resource, amount, transaction);
         }
 
         @Override
-        public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            return be.guarded() ? ItemStack.EMPTY : super.extractItem(slot, amount, simulate);
+        public int insert(ItemResource resource, int amount, TransactionContext transaction) {
+            return be.guarded() ? 0 : super.insert(resource, amount, transaction);
+        }
+
+        @Override
+        public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+            return be.guarded() ? 0 : super.extract(index, resource, amount, transaction);
+        }
+
+        @Override
+        public int extract(ItemResource resource, int amount, TransactionContext transaction) {
+            return be.guarded() ? 0 : super.extract(resource, amount, transaction);
         }
     }
 
     // --- saving ---
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        if (tag.contains("Columns")) {
-            size = new LockerSize(Math.max(1, tag.getInt("Columns")), Math.max(1, tag.getInt("Rows")));
-            if (items.size() != size.slots()) {
-                items = NonNullList.withSize(size.slots(), ItemStack.EMPTY);
-            }
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        // The client's update tag carries only "Locked"; saved data always carries the size.
+        boolean saved = input.getInt("Columns").isPresent();
+        if (saved) {
+            size = new LockerSize(Math.max(1, input.getIntOr("Columns", 9)), Math.max(1, input.getIntOr("Rows", 3)));
         }
-        if (tag.contains("Items") || tag.contains("LootTable")) {
+        if (saved || input.getString("LootTable").isPresent()) {
             items = NonNullList.withSize(size.slots(), ItemStack.EMPTY);
-            if (!tryLoadLootTable(tag)) {
-                ContainerHelper.loadAllItems(tag, items, registries);
+            if (!tryLoadLootTable(input)) {
+                ContainerHelper.loadAllItems(input, items);
             }
         }
-        lock = tag.contains("Lock") ? ItemStack.parseOptional(registries, tag.getCompound("Lock")) : ItemStack.EMPTY;
-        lockedOnClient = tag.getBoolean("Locked");
+        lock = input.read("Lock", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+        lockedOnClient = input.getBooleanOr("Locked", false);
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        tag.putInt("Columns", size.columns());
-        tag.putInt("Rows", size.rows());
-        if (!trySaveLootTable(tag)) {
-            ContainerHelper.saveAllItems(tag, items, true, registries);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putInt("Columns", size.columns());
+        output.putInt("Rows", size.rows());
+        if (!trySaveLootTable(output)) {
+            ContainerHelper.saveAllItems(output, items, true);
         }
         if (!lock.isEmpty()) {
-            tag.put("Lock", lock.save(registries));
+            output.store("Lock", ItemStack.CODEC, lock);
         }
     }
 

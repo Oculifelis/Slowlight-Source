@@ -1,0 +1,16 @@
+{
+  "values": [
+    "slowlight:still_shard_block",
+    "slowlight:still_shard_block_chiseled",
+    "slowlight:still_shard_block_chiseled_cubes",
+    "slowlight:still_shard_block_diagonal_tiles",
+    "slowlight:still_shard_block_grid",
+    "slowlight:still_shard_block_jewel_block",
+    "slowlight:still_shard_block_polished",
+    "slowlight:still_shard_block_rhombuses",
+    "slowlight:still_shard_block_shiny",
+    "slowlight:still_shard_block_shiny_bordered",
+    "slowlight:still_shard_block_small_tiles",
+    "slowlight:still_shard_block_smooth"
+  ]
+}

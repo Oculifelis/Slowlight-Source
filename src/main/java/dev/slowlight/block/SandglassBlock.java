@@ -32,7 +32,6 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
 
 import java.util.List;
 
@@ -95,7 +94,7 @@ public class SandglassBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return null;
         }
         return createTickerHelper(type, SlowlightBlockEntities.SANDGLASS.get(), SandglassBlockEntity::serverTick);
@@ -106,16 +105,16 @@ public class SandglassBlock extends BaseEntityBlock {
         if (!(level.getBlockEntity(pos) instanceof SandglassBlockEntity glass)) {
             return InteractionResult.PASS;
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             // A sneak only asks how long is left; a plain click sets the next number of days and turns it over.
             if (player.isSecondaryUseActive()) {
-                player.displayClientMessage(glass.status(), true);
+                player.sendOverlayMessage(glass.status());
             } else {
                 glass.cycleDays(level, pos, state);
-                player.displayClientMessage(Component.translatable("block.slowlight.sandglass.set", glass.days()), true);
+                player.sendOverlayMessage(Component.translatable("block.slowlight.sandglass.set", glass.days()));
             }
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     // ---- redstone -----------------------------------------------------------------------------------------------
@@ -137,7 +136,7 @@ public class SandglassBlock extends BaseEntityBlock {
 
     /** Sand left on top, 0 to 15: a full bulb is 15, an empty or idle one 0. */
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, net.minecraft.core.Direction direction) {
         return level.getBlockEntity(pos) instanceof SandglassBlockEntity glass ? glass.comparatorSignal() : 0;
     }
 
@@ -156,7 +155,7 @@ public class SandglassBlock extends BaseEntityBlock {
 
     // ---- looks --------------------------------------------------------------------------------------------------
 
-    private static final DustParticleOptions GLINT = new DustParticleOptions(new Vector3f(0.62F, 0.77F, 0.93F), 0.5F);
+    private static final DustParticleOptions GLINT = new DustParticleOptions(0x9EC4ED, 0.5F);
 
     @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
@@ -168,10 +167,6 @@ public class SandglassBlock extends BaseEntityBlock {
                 pos.getZ() + 0.5D, 0.0D, -0.02D, 0.0D);
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("block.slowlight.sandglass.tip").withStyle(ChatFormatting.GRAY));
-    }
 
     @Override
     protected boolean useShapeForLightOcclusion(BlockState state) {

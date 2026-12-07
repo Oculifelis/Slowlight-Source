@@ -1,0 +1,64 @@
+{
+  "wants": {
+    "id": "minecraft:emerald",
+    "count": 6
+  },
+  "gives": {
+    "id": "minecraft:arms_up_pottery_sherd"
+  },
+  "max_uses": 4,
+  "xp": 15,
+  "reputation_discount": 0.05,
+  "given_item_modifiers": [
+    {
+      "function": "minecraft:set_item",
+      "item": "minecraft:brewer_pottery_sherd",
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.5
+        }
+      ]
+    },
+    {
+      "function": "minecraft:set_item",
+      "item": "minecraft:heart_pottery_sherd",
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.3333333333333333
+        }
+      ]
+    },
+    {
+      "function": "minecraft:set_item",
+      "item": "minecraft:howl_pottery_sherd",
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.25
+        }
+      ]
+    },
+    {
+      "function": "minecraft:set_item",
+      "item": "minecraft:sheaf_pottery_sherd",
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.2
+        }
+      ]
+    },
+    {
+      "function": "minecraft:set_item",
+      "item": "minecraft:friend_pottery_sherd",
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.16666666666666666
+        }
+      ]
+    }
+  ]
+}

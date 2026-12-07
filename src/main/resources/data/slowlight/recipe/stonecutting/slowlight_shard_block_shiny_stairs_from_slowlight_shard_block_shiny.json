@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:slowlight_shard_block_shiny"
-  },
+  "ingredient": "slowlight:slowlight_shard_block_shiny",
   "result": {
     "id": "slowlight:slowlight_shard_block_shiny_stairs",
     "count": 1

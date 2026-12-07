@@ -3,12 +3,8 @@
   "category": "building",
   "group": "slowlight_waxed_gloamwood",
   "ingredients": [
-    {
-      "item": "slowlight:silvered_gloamwood_planks_mosaic"
-    },
-    {
-      "item": "minecraft:honeycomb"
-    }
+    "slowlight:silvered_gloamwood_planks_mosaic",
+    "minecraft:honeycomb"
   ],
   "result": {
     "id": "slowlight:waxed_silvered_gloamwood_planks_mosaic",

@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "undergarden:ditchbulb"
-  },
+  "ingredient": "undergarden:ditchbulb",
   "result": {
     "id": "slowlight:ditchbulb_preserve",
     "count": 1

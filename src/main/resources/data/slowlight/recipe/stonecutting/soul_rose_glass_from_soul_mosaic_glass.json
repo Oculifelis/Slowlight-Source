@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:soul_mosaic_glass"
-  },
+  "ingredient": "slowlight:soul_mosaic_glass",
   "result": {
     "id": "slowlight:soul_rose_glass",
     "count": 1

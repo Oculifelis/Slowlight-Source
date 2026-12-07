@@ -1,7 +1,7 @@
 package dev.slowlight.client;
 
 import dev.slowlight.locker.LockerMenu;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -20,21 +20,14 @@ public class LockerScreen extends AbstractContainerScreen<LockerMenu> {
     private static final int SLOT_DARK = 0xFF373737;
 
     public LockerScreen(LockerMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title);
-        this.imageWidth = menu.width();
-        this.imageHeight = menu.height();
+        super(menu, inventory, title, menu.width(), menu.height());
         this.inventoryLabelY = imageHeight - 94;
         this.inventoryLabelX = (imageWidth - 162) / 2;
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
-        renderTooltip(graphics, mouseX, mouseY);
-    }
-
-    @Override
-    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float a) {
+        super.extractBackground(g, mouseX, mouseY, a);
         int x = leftPos;
         int y = topPos;
         int w = imageWidth;

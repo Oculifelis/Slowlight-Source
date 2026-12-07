@@ -7,18 +7,10 @@
     "cBc"
   ],
   "key": {
-    "c": {
-      "item": "minecraft:copper_ingot"
-    },
-    "#": {
-      "item": "slowlight:gloamwood_log"
-    },
-    "L": {
-      "item": "slowlight:locker"
-    },
-    "B": {
-      "item": "minecraft:copper_block"
-    }
+    "c": "minecraft:copper_ingot",
+    "#": "slowlight:gloamwood_log",
+    "L": "slowlight:locker",
+    "B": "minecraft:copper_block"
   },
   "result": {
     "id": "slowlight:reinforced_locker",

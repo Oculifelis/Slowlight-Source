@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:stellar_sugar_cane"
-  },
+  "ingredient": "aerialhell:stellar_sugar_cane",
   "result": {
     "id": "slowlight:stellar_rock_sugar",
     "count": 1

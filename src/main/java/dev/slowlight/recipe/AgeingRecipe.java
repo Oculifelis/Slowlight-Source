@@ -1,16 +1,19 @@
 package dev.slowlight.recipe;
 
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.slowlight.SlowlightRecipes;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.NonNullList;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeBookCategories;
+import net.minecraft.world.item.crafting.RecipeBookCategory;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
@@ -19,13 +22,13 @@ import net.minecraft.world.level.Level;
 /**
  * One thing becoming another, measured in days rather than in fuel.
  *
- * <p>Everything a kiln knows lives in these three fields, so a datapack is the whole authoring
+ * <p>Everything a kiln knows lives in these fields, so a datapack is the whole authoring
  * story: drop a JSON into {@code data/<pack>/recipe/} and the kiln can make it. KubeJS reads the
  * same recipes through the codec below, and the schema shipped at
  * {@code data/slowlight/kubejs/recipe_schema/ageing.json} gives its scripts a named builder.
  *
  * @param ingredient what goes in; one is taken per finished batch
- * @param result     what comes out
+ * @param output     what comes out ({@link #result()} makes a fresh stack of it)
  * @param days       in-world days of waiting, counted on the world clock and not on the player
  * @param longDays   days a Long Kiln takes over a whole stack of the ingredient; 0 means {@link #LONG_FACTOR} times
  *                   {@code days}. Optional in JSON as {@code long_days}, so recipes written before it stay valid.
@@ -35,8 +38,12 @@ import net.minecraft.world.level.Level;
  *                   means a cellar makes no difference. Optional in JSON as {@code cellar_days}. Every kind of kiln
  *                   scales its own wait by {@code cellarDays / days}.
  */
-public record AgeingRecipe(Ingredient ingredient, ItemStack result, int days, int longDays, AgeingCondition condition,
+public record AgeingRecipe(Ingredient ingredient, ItemStackTemplate output, int days, int longDays, AgeingCondition condition,
                            int cellarDays) implements Recipe<SingleRecipeInput> {
+
+    public AgeingRecipe(Ingredient ingredient, ItemStack result, int days, int longDays, AgeingCondition condition, int cellarDays) {
+        this(ingredient, ItemStackTemplate.fromNonEmptyStack(result), days, longDays, condition, cellarDays);
+    }
 
     public AgeingRecipe(Ingredient ingredient, ItemStack result, int days, int longDays) {
         this(ingredient, result, days, longDays, AgeingCondition.ANY, 0);
@@ -60,6 +67,11 @@ public record AgeingRecipe(Ingredient ingredient, ItemStack result, int days, in
     /** A Long Kiln takes this many times as long as one item, but over the whole stack at once. */
     public static final int LONG_FACTOR = 3;
 
+    /** A fresh stack of what comes out. */
+    public ItemStack result() {
+        return output.create();
+    }
+
     public long ticks() {
         return (long) days * TICKS_PER_DAY;
     }
@@ -79,77 +91,64 @@ public record AgeingRecipe(Ingredient ingredient, ItemStack result, int days, in
     }
 
     @Override
-    public ItemStack assemble(SingleRecipeInput input, HolderLookup.Provider registries) {
-        return result.copy();
+    public ItemStack assemble(SingleRecipeInput input) {
+        return result();
     }
 
-    @Override
-    public boolean canCraftInDimensions(int width, int height) {
-        return true;
-    }
-
-    /** Keeps these out of the vanilla recipe book, which has no tab for them and warns on every login. */
+    /** Keeps these out of the vanilla recipe book, which has no tab for them. */
     @Override
     public boolean isSpecial() {
         return true;
     }
 
     @Override
-    public ItemStack getResultItem(HolderLookup.Provider registries) {
-        return result;
+    public boolean showNotification() {
+        return false;
     }
 
     @Override
-    public NonNullList<Ingredient> getIngredients() {
-        NonNullList<Ingredient> list = NonNullList.create();
-        list.add(ingredient);
-        return list;
+    public String group() {
+        return "";
     }
 
     @Override
-    public RecipeSerializer<?> getSerializer() {
+    public PlacementInfo placementInfo() {
+        return PlacementInfo.create(ingredient);
+    }
+
+    @Override
+    public RecipeBookCategory recipeBookCategory() {
+        return RecipeBookCategories.CRAFTING_MISC;
+    }
+
+    @Override
+    public RecipeSerializer<AgeingRecipe> getSerializer() {
         return SlowlightRecipes.AGEING_SERIALIZER.get();
     }
 
     @Override
-    public RecipeType<?> getType() {
+    public RecipeType<AgeingRecipe> getType() {
         return SlowlightRecipes.AGEING_TYPE.get();
     }
 
-    public static class Serializer implements RecipeSerializer<AgeingRecipe> {
-        public static final Serializer INSTANCE = new Serializer();
+    public static final MapCodec<AgeingRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+            Ingredient.CODEC.fieldOf("ingredient").forGetter(AgeingRecipe::ingredient),
+            ItemStackTemplate.CODEC.fieldOf("result").forGetter(AgeingRecipe::output),
+            Codec.intRange(1, 365).optionalFieldOf("days", 1).forGetter(AgeingRecipe::days),
+            Codec.intRange(0, 3650).optionalFieldOf("long_days", 0).forGetter(AgeingRecipe::longDays),
+            AgeingCondition.CODEC.optionalFieldOf("condition", AgeingCondition.ANY).forGetter(AgeingRecipe::condition),
+            Codec.intRange(0, 365).optionalFieldOf("cellar_days", 0).forGetter(AgeingRecipe::cellarDays)
+    ).apply(instance, AgeingRecipe::new));
 
-        private static final MapCodec<AgeingRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-                Ingredient.CODEC_NONEMPTY.fieldOf("ingredient").forGetter(AgeingRecipe::ingredient),
-                ItemStack.CODEC.fieldOf("result").forGetter(AgeingRecipe::result),
-                com.mojang.serialization.Codec.intRange(1, 365).optionalFieldOf("days", 1)
-                        .forGetter(AgeingRecipe::days),
-                com.mojang.serialization.Codec.intRange(0, 3650).optionalFieldOf("long_days", 0)
-                        .forGetter(AgeingRecipe::longDays),
-                AgeingCondition.CODEC.optionalFieldOf("condition", AgeingCondition.ANY)
-                        .forGetter(AgeingRecipe::condition),
-                com.mojang.serialization.Codec.intRange(0, 365).optionalFieldOf("cellar_days", 0)
-                        .forGetter(AgeingRecipe::cellarDays)
-        ).apply(instance, AgeingRecipe::new));
+    public static final StreamCodec<RegistryFriendlyByteBuf, AgeingRecipe> STREAM_CODEC = StreamCodec.composite(
+            Ingredient.CONTENTS_STREAM_CODEC, AgeingRecipe::ingredient,
+            ItemStackTemplate.STREAM_CODEC, AgeingRecipe::output,
+            ByteBufCodecs.VAR_INT, AgeingRecipe::days,
+            ByteBufCodecs.VAR_INT, AgeingRecipe::longDays,
+            AgeingCondition.STREAM_CODEC, AgeingRecipe::condition,
+            ByteBufCodecs.VAR_INT, AgeingRecipe::cellarDays,
+            AgeingRecipe::new
+    );
 
-        private static final StreamCodec<RegistryFriendlyByteBuf, AgeingRecipe> STREAM_CODEC = StreamCodec.composite(
-                Ingredient.CONTENTS_STREAM_CODEC, AgeingRecipe::ingredient,
-                ItemStack.STREAM_CODEC, AgeingRecipe::result,
-                ByteBufCodecs.VAR_INT, AgeingRecipe::days,
-                ByteBufCodecs.VAR_INT, AgeingRecipe::longDays,
-                AgeingCondition.STREAM_CODEC, AgeingRecipe::condition,
-                ByteBufCodecs.VAR_INT, AgeingRecipe::cellarDays,
-                AgeingRecipe::new
-        );
-
-        @Override
-        public MapCodec<AgeingRecipe> codec() {
-            return CODEC;
-        }
-
-        @Override
-        public StreamCodec<RegistryFriendlyByteBuf, AgeingRecipe> streamCodec() {
-            return STREAM_CODEC;
-        }
-    }
+    public static final RecipeSerializer<AgeingRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM_CODEC);
 }

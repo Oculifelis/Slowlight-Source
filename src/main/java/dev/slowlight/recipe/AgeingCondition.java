@@ -13,7 +13,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -36,7 +36,7 @@ import net.minecraft.world.level.block.Block;
  * can turn mossy in the Overworld and to blackstone in the Nether.
  */
 public record AgeingCondition(Sky sky, Weather weather, Time time, Moon moon, Climate climate, Light light,
-                               Optional<ResourceLocation> dimension) {
+                               Optional<Identifier> dimension) {
     public static final AgeingCondition ANY = new AgeingCondition(Sky.ANY, Weather.ANY, Time.ANY);
     /** The most light a cellar may have, block or sky, just above the kiln. */
     public static final int CELLAR_LIGHT = 7;
@@ -52,7 +52,7 @@ public record AgeingCondition(Sky sky, Weather weather, Time time, Moon moon, Cl
             Moon.CODEC.optionalFieldOf("moon", Moon.ANY).forGetter(AgeingCondition::moon),
             Climate.CODEC.optionalFieldOf("climate", Climate.ANY).forGetter(AgeingCondition::climate),
             Light.CODEC.optionalFieldOf("light", Light.ANY).forGetter(AgeingCondition::light),
-            ResourceLocation.CODEC.optionalFieldOf("dimension").forGetter(AgeingCondition::dimension)
+            Identifier.CODEC.optionalFieldOf("dimension").forGetter(AgeingCondition::dimension)
     ).apply(instance, AgeingCondition::new));
 
     /** Sent as the JSON form: seven fields is past what a composite stream codec takes, and recipes sync once. */
@@ -65,15 +65,15 @@ public record AgeingCondition(Sky sky, Weather weather, Time time, Moon moon, Cl
 
     /** Whether a recipe with this condition exists at all in this level's dimension. */
     public boolean inDimension(Level level) {
-        return dimension.isEmpty() || dimension.get().equals(level.dimension().location());
+        return dimension.isEmpty() || dimension.get().equals(level.dimension().identifier());
     }
 
     /** Whether the days count for a kiln at this position right now. */
     public boolean holds(Level level, BlockPos pos) {
         BlockPos above = pos.above();
         if (sky == Sky.VOID) {
-            // The End has no sky light, so canSeeSky never holds there; ask the heightmap instead.
-            return level.dimensionType().effectsLocation().equals(net.minecraft.world.level.dimension.BuiltinDimensionTypes.END_EFFECTS)
+            // Only a dimension with the End's skybox has a void sky; the heightmap says whether the kiln is open to it.
+            return level.dimensionType().skybox() == net.minecraft.world.level.dimension.DimensionType.Skybox.END
                     && above.getY() >= level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ());
         }
         boolean open = level.canSeeSky(above);
@@ -100,19 +100,19 @@ public record AgeingCondition(Sky sky, Weather weather, Time time, Moon moon, Cl
             default -> { }
         }
         boolean timeHolds = switch (time) {
-            case DAY -> level.isDay();
-            case NIGHT -> !level.isDay() || nightLit(level, pos);
+            case DAY -> level.isBrightOutside();
+            case NIGHT -> !level.isBrightOutside() || nightLit(level, pos);
             default -> true;
         };
         if (!timeHolds) {
             return false;
         }
         // Phase 0 is the full moon and 4 the new one; either only counts while it is up.
-        if (moon == Moon.FULL && (level.isDay() || level.getMoonPhase() != 0)
-                || moon == Moon.NEW && (level.isDay() || level.getMoonPhase() != 4)) {
+        if (moon == Moon.FULL && (level.isBrightOutside() || moonPhase(level, pos) != 0)
+                || moon == Moon.NEW && (level.isBrightOutside() || moonPhase(level, pos) != 4)) {
             return false;
         }
-        if (climate == Climate.COLD && !level.getBiome(pos).value().coldEnoughToSnow(pos)) {
+        if (climate == Climate.COLD && !level.getBiome(pos).value().coldEnoughToSnow(pos, level.getSeaLevel())) {
             return false;
         }
         return light != Light.DARK || inCellar(level, pos);
@@ -120,11 +120,16 @@ public record AgeingCondition(Sky sky, Weather weather, Time time, Moon moon, Cl
 
     /** Blocks that stand in for the night when hung just above a kiln (one or two blocks up), such as firefly lanterns. */
     public static final TagKey<Block> NIGHT_LIGHTS = TagKey.create(Registries.BLOCK,
-            ResourceLocation.fromNamespaceAndPath("slowlight", "night_lights"));
+            Identifier.fromNamespaceAndPath("slowlight", "night_lights"));
 
     /** A block in #slowlight:night_lights one or two blocks above the kiln: night-only recipes age through the day. */
     public static boolean nightLit(Level level, BlockPos pos) {
         return level.getBlockState(pos.above()).is(NIGHT_LIGHTS) || level.getBlockState(pos.above(2)).is(NIGHT_LIGHTS);
+    }
+
+    /** The moon phase index at the kiln (0 full, 4 new); 26.1 keeps it as an environment attribute. */
+    public static int moonPhase(Level level, BlockPos pos) {
+        return level.environmentAttributes().getValue(net.minecraft.world.attribute.EnvironmentAttributes.MOON_PHASE, pos).index();
     }
 
     /** No sky above the kiln and next to no light: a cellar, a cave, a shut cupboard of a room. */

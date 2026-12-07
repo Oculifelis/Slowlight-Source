@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aether:aechor_petal"
-  },
+  "ingredient": "aether:aechor_petal",
   "result": {
     "id": "slowlight:aechor_petal_tea",
     "count": 1

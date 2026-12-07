@@ -7,15 +7,9 @@
     "B"
   ],
   "key": {
-    "C": {
-      "item": "minecraft:copper_ingot"
-    },
-    "S": {
-      "item": "slowlight:slowlight_shard"
-    },
-    "B": {
-      "item": "minecraft:smooth_stone_slab"
-    }
+    "C": "minecraft:copper_ingot",
+    "S": "slowlight:slowlight_shard",
+    "B": "minecraft:smooth_stone_slab"
   },
   "result": {
     "id": "slowlight:sundial",

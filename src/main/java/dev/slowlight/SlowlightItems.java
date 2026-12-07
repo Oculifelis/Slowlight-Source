@@ -1,25 +1,31 @@
 package dev.slowlight;
 
-import dev.slowlight.item.MeadItem;
 import dev.slowlight.item.SlowlightDiscItem;
+import dev.slowlight.item.TipBlockItem;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.food.FoodProperties;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.JukeboxSong;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BoatItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.DoubleHighBlockItem;
 import net.minecraft.world.item.HangingSignItem;
-import net.minecraft.world.item.SignItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemNameBlockItem;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.JukeboxSong;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.SignItem;
 import net.minecraft.world.item.SmithingTemplateItem;
+import net.minecraft.world.item.component.Consumable;
+import net.minecraft.world.item.component.Consumables;
+import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+import net.minecraft.world.item.equipment.trim.TrimMaterial;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -29,106 +35,70 @@ public final class SlowlightItems {
     public static final DeferredRegister<CreativeModeTab> TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Slowlight.MOD_ID);
 
-    public static final DeferredItem<BlockItem> PATIENT_KILN =
-            ITEMS.registerSimpleBlockItem(SlowlightBlocks.PATIENT_KILN);
-    public static final DeferredItem<BlockItem> LONG_KILN =
-            ITEMS.registerSimpleBlockItem(SlowlightBlocks.LONG_KILN);
+    // The kilns, urn, sandglass and sundial carry a grey hint line; blocks lost their own hover text, so their items add it.
+    public static final DeferredItem<BlockItem> PATIENT_KILN = tipped(SlowlightBlocks.PATIENT_KILN);
+    public static final DeferredItem<BlockItem> LONG_KILN = tipped(SlowlightBlocks.LONG_KILN);
     public static final DeferredItem<BlockItem> SLOWLIGHT_LANTERN =
             ITEMS.registerSimpleBlockItem(SlowlightBlocks.SLOWLIGHT_LANTERN);
 
-    public static final DeferredItem<Item> DUSKBLOOM_SEEDS = ITEMS.register("duskbloom_seeds",
-            () -> new ItemNameBlockItem(SlowlightBlocks.DUSKBLOOM_CROP.get(), new Item.Properties()));
+    public static final DeferredItem<Item> DUSKBLOOM_SEEDS = ITEMS.registerItem("duskbloom_seeds",
+            p -> new BlockItem(SlowlightBlocks.DUSKBLOOM_CROP.get(), p), p -> p.useItemDescriptionPrefix());
     public static final DeferredItem<Item> DUSKBLOOM_PETALS = ITEMS.registerSimpleItem("duskbloom_petals");
     public static final DeferredItem<Item> DRIED_DUSKBLOOM_PETALS =
             ITEMS.registerSimpleItem("dried_duskbloom_petals");
 
     // Dried petals steeped in water: a minute of night sight, and the bottle back.
-    public static final DeferredItem<Item> DUSKBLOOM_TEA = ITEMS.register("duskbloom_tea",
-            () -> new MeadItem(new Item.Properties()
-                    .stacksTo(16)
-                    .food(new FoodProperties.Builder()
-                            .nutrition(1)
-                            .saturationModifier(0.2F)
-                            .alwaysEdible()
-                            .effect(() -> new MobEffectInstance(MobEffects.NIGHT_VISION, 60 * 20), 1.0F)
-                            .build())));
+    public static final DeferredItem<Item> DUSKBLOOM_TEA = ITEMS.registerSimpleItem("duskbloom_tea",
+            p -> drink(p, 1, 0.2F, new MobEffectInstance(MobEffects.NIGHT_VISION, 60 * 20)));
 
     public static final DeferredItem<Item> DUSKBLOOM_JAM = ITEMS.registerSimpleItem("duskbloom_jam",
-            new Item.Properties()
-                    .food(new FoodProperties.Builder()
-                            .nutrition(6)
-                            .saturationModifier(0.6F)
-                            .build()));
+            p -> p.food(new FoodProperties.Builder().nutrition(6).saturationModifier(0.6F).build()));
 
+    // Both shards are armour trim materials. The material itself is data (data/slowlight/trim_material/); the item
+    // now names it in its properties instead of the material naming its ingredient.
     public static final DeferredItem<Item> SLOWLIGHT_SHARD = ITEMS.registerSimpleItem("slowlight_shard",
-            new Item.Properties().rarity(Rarity.UNCOMMON));
+            p -> p.rarity(Rarity.UNCOMMON).trimMaterial(trim("slowlight")));
 
-    // The Patience armour trim's template. The pattern and the shard's trim material are data, in
-    // data/slowlight/trim_pattern/ and trim_material/; this is only the item that carries the pattern.
-    public static final DeferredItem<Item> PATIENCE_TRIM_TEMPLATE = ITEMS.register(
-            "patience_armor_trim_smithing_template",
-            () -> SmithingTemplateItem.createArmorTrimTemplate(
-                    ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "patience")));
+    // The Patience armour trim's template. The pattern is data, in data/slowlight/trim_pattern/; the smithing_trim
+    // recipe now ties the template to it.
+    public static final DeferredItem<Item> PATIENCE_TRIM_TEMPLATE = ITEMS.registerItem(
+            "patience_armor_trim_smithing_template", SmithingTemplateItem::createArmorTrimTemplate,
+            p -> p.rarity(Rarity.UNCOMMON));
 
     // Found in kiln dig sites and, rarely, in trail ruins and desert wells; stamps an hourglass on a decorated pot.
     public static final DeferredItem<Item> PATIENCE_POTTERY_SHERD = ITEMS.registerSimpleItem("patience_pottery_sherd",
-            new Item.Properties().rarity(Rarity.UNCOMMON));
+            p -> p.rarity(Rarity.UNCOMMON));
 
     // ---- branch rest: Sandglass, Keepsake Urn, Ember Kiln, Still Shard (begin) ----
-    public static final DeferredItem<BlockItem> SANDGLASS = ITEMS.registerSimpleBlockItem(SlowlightBlocks.SANDGLASS);
-    public static final DeferredItem<BlockItem> KEEPSAKE_URN = ITEMS.registerSimpleBlockItem(SlowlightBlocks.KEEPSAKE_URN);
-    public static final DeferredItem<BlockItem> EMBER_KILN = ITEMS.registerSimpleBlockItem(SlowlightBlocks.EMBER_KILN);
-    public static final DeferredItem<BlockItem> SUNDIAL = ITEMS.registerSimpleBlockItem(SlowlightBlocks.SUNDIAL);
+    public static final DeferredItem<BlockItem> SANDGLASS = tipped(SlowlightBlocks.SANDGLASS);
+    public static final DeferredItem<BlockItem> KEEPSAKE_URN = tipped(SlowlightBlocks.KEEPSAKE_URN);
+    public static final DeferredItem<BlockItem> EMBER_KILN = tipped(SlowlightBlocks.EMBER_KILN);
+    public static final DeferredItem<BlockItem> SUNDIAL = tipped(SlowlightBlocks.SUNDIAL);
 
     // An ender pearl left ten days under the End's empty sky goes quiet and still: a pale pearl trim material.
     public static final DeferredItem<Item> STILL_SHARD = ITEMS.registerSimpleItem("still_shard",
-            new Item.Properties().rarity(Rarity.UNCOMMON));
+            p -> p.rarity(Rarity.UNCOMMON).trimMaterial(trim("still")));
     // ---- branch rest (end) ----
 
-    public static final DeferredItem<Item> MEAD = ITEMS.register("mead",
-            () -> new MeadItem(new Item.Properties()
-                    .stacksTo(16)
-                    .food(new FoodProperties.Builder()
-                            .nutrition(6)
-                            .saturationModifier(0.6F)
-                            .alwaysEdible()
-                            .build())));
+    public static final DeferredItem<Item> MEAD = ITEMS.registerSimpleItem("mead", p -> drink(p, 6, 0.6F));
 
     public static final DeferredItem<Item> PRESERVED_BERRIES = ITEMS.registerSimpleItem("preserved_berries",
-            new Item.Properties()
-                    .food(new FoodProperties.Builder()
-                            .nutrition(4)
-                            .saturationModifier(0.5F)
-                            .build()));
+            p -> p.food(new FoodProperties.Builder().nutrition(4).saturationModifier(0.5F).build()));
 
     // Apples left four days: cider. A little warmth that lingers.
-    public static final DeferredItem<Item> CIDER = ITEMS.register("cider",
-            () -> new MeadItem(new Item.Properties()
-                    .stacksTo(16)
-                    .food(new FoodProperties.Builder()
-                            .nutrition(4)
-                            .saturationModifier(0.4F)
-                            .alwaysEdible()
-                            .effect(() -> new MobEffectInstance(MobEffects.REGENERATION, 5 * 20), 1.0F)
-                            .build())));
+    public static final DeferredItem<Item> CIDER = ITEMS.registerSimpleItem("cider",
+            p -> drink(p, 4, 0.4F, new MobEffectInstance(MobEffects.REGENERATION, 5 * 20)));
 
     // Cider with dried Duskbloom petals in it: the warmth, and two minutes of night sight.
-    public static final DeferredItem<Item> DUSK_CIDER = ITEMS.register("dusk_cider",
-            () -> new MeadItem(new Item.Properties()
-                    .stacksTo(16)
-                    .food(new FoodProperties.Builder()
-                            .nutrition(4)
-                            .saturationModifier(0.4F)
-                            .alwaysEdible()
-                            .effect(() -> new MobEffectInstance(MobEffects.REGENERATION, 5 * 20), 1.0F)
-                            .effect(() -> new MobEffectInstance(MobEffects.NIGHT_VISION, 120 * 20), 1.0F)
-                            .build())));
+    public static final DeferredItem<Item> DUSK_CIDER = ITEMS.registerSimpleItem("dusk_cider",
+            p -> drink(p, 4, 0.4F, new MobEffectInstance(MobEffects.REGENERATION, 5 * 20),
+                    new MobEffectInstance(MobEffects.NIGHT_VISION, 120 * 20)));
 
     // Cooked fish cured for three days keeps you fed longer than fresh.
     public static final DeferredItem<Item> CURED_COD = ITEMS.registerSimpleItem("cured_cod",
-            new Item.Properties().food(new FoodProperties.Builder().nutrition(5).saturationModifier(1.0F).build()));
+            p -> p.food(new FoodProperties.Builder().nutrition(5).saturationModifier(1.0F).build()));
     public static final DeferredItem<Item> CURED_SALMON = ITEMS.registerSimpleItem("cured_salmon",
-            new Item.Properties().food(new FoodProperties.Builder().nutrition(6).saturationModifier(1.0F).build()));
+            p -> p.food(new FoodProperties.Builder().nutrition(6).saturationModifier(1.0F).build()));
 
     // Gloamwood and its wood set.
     public static final DeferredItem<BlockItem> GLOAMWOOD_SAPLING = ITEMS.registerSimpleBlockItem(SlowlightBlocks.GLOAMWOOD_SAPLING);
@@ -145,49 +115,44 @@ public final class SlowlightItems {
     public static final DeferredItem<BlockItem> GLOAMWOOD_FENCE = ITEMS.registerSimpleBlockItem(SlowlightBlocks.GLOAMWOOD_FENCE);
     public static final DeferredItem<BlockItem> GLOAMWOOD_FENCE_GATE =
             ITEMS.registerSimpleBlockItem(SlowlightBlocks.GLOAMWOOD_FENCE_GATE);
-    public static final DeferredItem<Item> GLOAMWOOD_DOOR = ITEMS.register("gloamwood_door",
-            () -> new DoubleHighBlockItem(SlowlightBlocks.GLOAMWOOD_DOOR.get(), new Item.Properties()));
+    public static final DeferredItem<Item> GLOAMWOOD_DOOR = ITEMS.registerItem("gloamwood_door",
+            p -> new DoubleHighBlockItem(SlowlightBlocks.GLOAMWOOD_DOOR.get(), p), p -> p.useBlockDescriptionPrefix());
     public static final DeferredItem<BlockItem> GLOAMWOOD_TRAPDOOR = ITEMS.registerSimpleBlockItem(SlowlightBlocks.GLOAMWOOD_TRAPDOOR);
     public static final DeferredItem<BlockItem> GLOAMWOOD_BUTTON = ITEMS.registerSimpleBlockItem(SlowlightBlocks.GLOAMWOOD_BUTTON);
     public static final DeferredItem<BlockItem> GLOAMWOOD_PRESSURE_PLATE =
             ITEMS.registerSimpleBlockItem(SlowlightBlocks.GLOAMWOOD_PRESSURE_PLATE);
-    public static final DeferredItem<Item> GLOAMWOOD_SIGN = ITEMS.register("gloamwood_sign",
-            () -> new SignItem(new Item.Properties().stacksTo(16), SlowlightBlocks.GLOAMWOOD_SIGN.get(),
-                    SlowlightBlocks.GLOAMWOOD_WALL_SIGN.get()));
-    public static final DeferredItem<Item> GLOAMWOOD_HANGING_SIGN = ITEMS.register("gloamwood_hanging_sign",
-            () -> new HangingSignItem(SlowlightBlocks.GLOAMWOOD_HANGING_SIGN.get(),
-                    SlowlightBlocks.GLOAMWOOD_WALL_HANGING_SIGN.get(), new Item.Properties().stacksTo(16)));
-    public static final DeferredItem<Item> GLOAMWOOD_BOAT = ITEMS.register("gloamwood_boat",
-            () -> new BoatItem(false, GloamwoodBoat.BOAT.getValue(), new Item.Properties().stacksTo(1)));
-    public static final DeferredItem<Item> GLOAMWOOD_CHEST_BOAT = ITEMS.register("gloamwood_chest_boat",
-            () -> new BoatItem(true, GloamwoodBoat.BOAT.getValue(), new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<Item> GLOAMWOOD_SIGN = ITEMS.registerItem("gloamwood_sign",
+            p -> new SignItem(SlowlightBlocks.GLOAMWOOD_SIGN.get(), SlowlightBlocks.GLOAMWOOD_WALL_SIGN.get(), p),
+            p -> p.stacksTo(16).useBlockDescriptionPrefix());
+    public static final DeferredItem<Item> GLOAMWOOD_HANGING_SIGN = ITEMS.registerItem("gloamwood_hanging_sign",
+            p -> new HangingSignItem(SlowlightBlocks.GLOAMWOOD_HANGING_SIGN.get(),
+                    SlowlightBlocks.GLOAMWOOD_WALL_HANGING_SIGN.get(), p),
+            p -> p.stacksTo(16).useBlockDescriptionPrefix());
+    public static final DeferredItem<Item> GLOAMWOOD_BOAT = ITEMS.registerItem("gloamwood_boat",
+            p -> new BoatItem(SlowlightEntities.GLOAMWOOD_BOAT.get(), p), p -> p.stacksTo(1));
+    public static final DeferredItem<Item> GLOAMWOOD_CHEST_BOAT = ITEMS.registerItem("gloamwood_chest_boat",
+            p -> new BoatItem(SlowlightEntities.GLOAMWOOD_CHEST_BOAT.get(), p), p -> p.stacksTo(1));
 
     // Lanternfruit. Its peel is what is left in the crafting grid whenever a fruit is used there (taking its seeds,
     // say), so the peel is registered before the fruit.
     public static final DeferredItem<Item> LANTERNFRUIT_PEEL = ITEMS.registerSimpleItem("lanternfruit_peel");
-    public static final DeferredItem<Item> LANTERNFRUIT = ITEMS.register("lanternfruit",
-            () -> new ItemNameBlockItem(SlowlightBlocks.LANTERNFRUIT.get(), new Item.Properties()
+    public static final DeferredItem<Item> LANTERNFRUIT = ITEMS.registerItem("lanternfruit",
+            p -> new BlockItem(SlowlightBlocks.LANTERNFRUIT.get(), p),
+            p -> p.useItemDescriptionPrefix()
                     .craftRemainder(LANTERNFRUIT_PEEL.get())
-                    .food(new FoodProperties.Builder().nutrition(3).saturationModifier(0.1F).build())));
+                    .food(new FoodProperties.Builder().nutrition(3).saturationModifier(0.1F).build()));
     public static final DeferredItem<Item> LANTERNFRUIT_SEEDS = ITEMS.registerSimpleItem("lanternfruit_seeds");
     public static final DeferredItem<Item> CANDIED_LANTERNFRUIT = ITEMS.registerSimpleItem("candied_lanternfruit",
-            new Item.Properties().food(new FoodProperties.Builder().nutrition(5).saturationModifier(0.6F).build()));
+            p -> p.food(new FoodProperties.Builder().nutrition(5).saturationModifier(0.6F).build()));
     public static final DeferredItem<Item> LANTERNFRUIT_PRESERVE = ITEMS.registerSimpleItem("lanternfruit_preserve",
-            new Item.Properties().food(new FoodProperties.Builder().nutrition(7).saturationModifier(0.7F).build()));
+            p -> p.food(new FoodProperties.Builder().nutrition(7).saturationModifier(0.7F).build()));
     // Crushed fruit and sugar in a bottle, waiting to become wine.
     public static final DeferredItem<Item> LANTERNFRUIT_MUST = ITEMS.registerSimpleItem("lanternfruit_must",
-            new Item.Properties().stacksTo(16));
+            p -> p.stacksTo(16));
     // Fifteen days in a Long Kiln: three minutes of night sight, and a moment of heavy legs.
-    public static final DeferredItem<Item> LANTERNWINE = ITEMS.register("lanternwine",
-            () -> new MeadItem(new Item.Properties()
-                    .stacksTo(16)
-                    .food(new FoodProperties.Builder()
-                            .nutrition(3)
-                            .saturationModifier(0.4F)
-                            .alwaysEdible()
-                            .effect(() -> new MobEffectInstance(MobEffects.NIGHT_VISION, 180 * 20), 1.0F)
-                            .effect(() -> new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10 * 20), 1.0F)
-                            .build())));
+    public static final DeferredItem<Item> LANTERNWINE = ITEMS.registerSimpleItem("lanternwine",
+            p -> drink(p, 3, 0.4F, new MobEffectInstance(MobEffects.NIGHT_VISION, 180 * 20),
+                    new MobEffectInstance(MobEffects.SLOWNESS, 10 * 20)));
     public static final DeferredItem<BlockItem> LANTERNFRUIT_LAMP = ITEMS.registerSimpleBlockItem(SlowlightBlocks.LANTERNFRUIT_LAMP);
 
     // Three records, each slowly pressed out of a vanilla one in the Patient Kiln. The songs themselves
@@ -198,11 +163,30 @@ public final class SlowlightItems {
 
     private static DeferredItem<Item> disc(String name) {
         ResourceKey<JukeboxSong> song = ResourceKey.create(Registries.JUKEBOX_SONG,
-                ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, name));
-        return ITEMS.register("music_disc_" + name, () -> new SlowlightDiscItem(new Item.Properties()
-                .stacksTo(1)
-                .rarity(Rarity.RARE)
-                .jukeboxPlayable(song)));
+                Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, name));
+        return ITEMS.registerItem("music_disc_" + name, SlowlightDiscItem::new,
+                p -> p.stacksTo(1).rarity(Rarity.RARE).jukeboxPlayable(song));
+    }
+
+    static DeferredItem<BlockItem> tipped(DeferredBlock<Block> block) {
+        return ITEMS.registerItem(block.getId().getPath(), p -> new TipBlockItem(block.get(), p),
+                p -> p.useBlockDescriptionPrefix());
+    }
+
+    private static ResourceKey<TrimMaterial> trim(String name) {
+        return ResourceKey.create(Registries.TRIM_MATERIAL, Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, name));
+    }
+
+    /** Drunk, not eaten, always drinkable, and the bottle comes back (this was the MeadItem class on 1.21.1). */
+    static Item.Properties drink(Item.Properties p, int nutrition, float saturation, MobEffectInstance... effects) {
+        Consumable.Builder consumable = Consumables.defaultDrink();
+        for (MobEffectInstance effect : effects) {
+            consumable.onConsume(new ApplyStatusEffectsConsumeEffect(effect, 1.0F));
+        }
+        return p.stacksTo(16)
+                .food(new FoodProperties.Builder().nutrition(nutrition).saturationModifier(saturation).alwaysEdible().build(),
+                        consumable.build())
+                .usingConvertsTo(Items.GLASS_BOTTLE);
     }
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("slowlight",

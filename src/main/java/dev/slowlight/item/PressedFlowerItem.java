@@ -67,15 +67,15 @@ public class PressedFlowerItem extends Item {
             if (!there.canBeReplaced() || !state.canSurvive(level, pos)) {
                 return InteractionResult.FAIL;
             }
-            if (!level.isClientSide) {
+            if (!level.isClientSide()) {
                 level.setBlock(pos, state, 3);
             }
         }
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof PressedFlowersBlockEntity be && be.add(flower)) {
+        if (!level.isClientSide() && level.getBlockEntity(pos) instanceof PressedFlowersBlockEntity be && be.add(flower)) {
             level.playSound(null, pos, SoundEvents.PINK_PETALS_PLACE, SoundSource.BLOCKS, 1.0F, 1.1F);
             level.gameEvent(context.getPlayer(), GameEvent.BLOCK_PLACE, pos);
             stack.consume(1, context.getPlayer());
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 }

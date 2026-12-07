@@ -1,0 +1,52 @@
+{
+  "attribute_modifiers": [
+    {
+      "amount": -1.0,
+      "attribute": "minecraft:knockback_resistance",
+      "id": "slowlight:still_add_knockback_resistance",
+      "operation": "add_value"
+    },
+    {
+      "amount": -1.0,
+      "attribute": "minecraft:explosion_knockback_resistance",
+      "id": "slowlight:still_add_explosion_knockback_resistance",
+      "operation": "add_value"
+    },
+    {
+      "amount": 0.2,
+      "attribute": "minecraft:bounciness",
+      "id": "slowlight:still_add_bounciness",
+      "operation": "add_value"
+    },
+    {
+      "amount": -0.7,
+      "attribute": "minecraft:friction_modifier",
+      "id": "slowlight:still_mul_friction_modifier",
+      "operation": "add_multiplied_total"
+    },
+    {
+      "amount": 2.0,
+      "attribute": "minecraft:air_drag_modifier",
+      "id": "slowlight:still_mul_air_drag_modifier",
+      "operation": "add_multiplied_total"
+    },
+    {
+      "amount": -1.0,
+      "attribute": "minecraft:gravity",
+      "id": "slowlight:still_mul_gravity",
+      "operation": "add_multiplied_total"
+    }
+  ],
+  "buoyant": true,
+  "items": "#slowlight:sulfur_cube_archetype/still",
+  "knockback_modifiers": {
+    "horizontal_power": 0.4125,
+    "vertical_power": 0.09
+  },
+  "sound_settings": {
+    "hit_sound": "minecraft:entity.sulfur_cube.high_resistance.hit",
+    "push_sound": "minecraft:entity.sulfur_cube.high_resistance.push",
+    "push_sound_cooldown": 0.7,
+    "push_sound_impulse_threshold": 0.2
+  }
+}

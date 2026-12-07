@@ -12,7 +12,7 @@ import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -23,8 +23,8 @@ import java.util.List;
 @JeiPlugin
 public class SlowlightJeiPlugin implements IModPlugin {
     @Override
-    public ResourceLocation getPluginUid() {
-        return ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "jei");
+    public Identifier getPluginUid() {
+        return Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "jei");
     }
 
     @Override
@@ -47,10 +47,10 @@ public class SlowlightJeiPlugin implements IModPlugin {
             return;
         }
         List<RecipeHolder<AgeingRecipe>> recipes =
-                level.getRecipeManager().getAllRecipesFor(SlowlightRecipes.AGEING_TYPE.get());
+                List.copyOf(SlowlightRecipes.all(level));
         registration.addRecipes(AgeingRecipeCategory.TYPE, recipes);
         registration.addRecipes(TransitRecipeCategory.TYPE,
-                level.getRecipeManager().getAllRecipesFor(dev.slowlight.SlowlightWays.TRANSIT_TYPE.get()));
+                List.copyOf(SlowlightRecipes.transits(level)));
     }
 
     /** An info page for things made or used by hand, in the world or in a special grid recipe, which no category shows. */

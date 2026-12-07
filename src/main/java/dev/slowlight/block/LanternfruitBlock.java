@@ -74,11 +74,12 @@ public class LanternfruitBlock extends Block implements BonemealableBlock {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbor, LevelAccessor level,
-                                     BlockPos pos, BlockPos neighborPos) {
+    protected BlockState updateShape(BlockState state, LevelReader level, net.minecraft.world.level.ScheduledTickAccess ticks,
+                                     BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighbor,
+                                     RandomSource random) {
         return direction == Direction.UP && !canSurvive(state, level, pos)
                 ? net.minecraft.world.level.block.Blocks.AIR.defaultBlockState()
-                : super.updateShape(state, direction, neighbor, level, pos, neighborPos);
+                : super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
     }
 
     @Override
@@ -98,19 +99,19 @@ public class LanternfruitBlock extends Block implements BonemealableBlock {
         if (state.getValue(AGE) < MAX_AGE) {
             return InteractionResult.PASS;
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             popResource(level, pos, new ItemStack(SlowlightItems.LANTERNFRUIT.get()));
             level.playSound(null, pos, SoundEvents.CAVE_VINES_PICK_BERRIES, SoundSource.BLOCKS, 1.0F,
-                    0.8F + level.random.nextFloat() * 0.4F);
+                    0.8F + level.getRandom().nextFloat() * 0.4F);
             BlockState picked = state.setValue(AGE, 0);
             level.setBlock(pos, picked, 2);
             level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(player, picked));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+    protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
         return new ItemStack(SlowlightItems.LANTERNFRUIT.get());
     }
 
@@ -134,7 +135,7 @@ public class LanternfruitBlock extends Block implements BonemealableBlock {
         if (state.getValue(AGE) < MAX_AGE) {
             return;
         }
-        if (random.nextInt(60) == 0 && level.isNight()) {
+        if (random.nextInt(60) == 0 && level.isDarkOutside()) {
             // Ripe fruit glows enough after dark to draw a moth.
             level.addParticle(dev.slowlight.SlowlightNights.MOTH.get(), pos.getX() + 0.5D, pos.getY() + 0.4D,
                     pos.getZ() + 0.5D, 0.0D, 0.0D, 0.0D);

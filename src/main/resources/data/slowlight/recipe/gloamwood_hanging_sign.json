@@ -3,12 +3,8 @@
   "category": "misc",
   "group": "hanging_sign",
   "key": {
-    "#": {
-      "item": "slowlight:stripped_gloamwood_log"
-    },
-    "X": {
-      "item": "minecraft:chain"
-    }
+    "#": "slowlight:stripped_gloamwood_log",
+    "X": "minecraft:iron_chain"
   },
   "pattern": [
     "X X",

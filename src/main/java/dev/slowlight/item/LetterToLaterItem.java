@@ -3,7 +3,7 @@ package dev.slowlight.item;
 import dev.slowlight.SlowlightNights;
 import dev.slowlight.SlowlightNights.Seal;
 import dev.slowlight.recipe.AgeingRecipe;
-import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -11,12 +11,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.component.WrittenBookContent;
 import net.minecraft.world.level.Level;
 
@@ -44,11 +45,11 @@ public class LetterToLaterItem extends Item {
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         Seal seal = seal(stack);
-        if (level.isClientSide) {
-            return InteractionResultHolder.success(stack);
+        if (level.isClientSide()) {
+            return InteractionResult.SUCCESS;
         }
         if (!seal.sealed()) {
             if (player.isSecondaryUseActive()) {
@@ -58,19 +59,19 @@ public class LetterToLaterItem extends Item {
                 }
                 int days = DAYS[(i + 1) % DAYS.length];
                 stack.set(SlowlightNights.SEAL.get(), new Seal(days, -1L));
-                player.displayClientMessage(Component.translatable("item.slowlight.letter_to_later.plan", days), true);
-                return InteractionResultHolder.success(stack);
+                player.sendOverlayMessage(Component.translatable("item.slowlight.letter_to_later.plan", days));
+                return InteractionResult.SUCCESS;
             }
             stack.set(SlowlightNights.SEAL.get(),
                     new Seal(seal.days(), level.getGameTime() + (long) seal.days() * AgeingRecipe.TICKS_PER_DAY));
             level.playSound(null, player.blockPosition(), SoundEvents.HONEYCOMB_WAX_ON, SoundSource.PLAYERS, 1.0F, 1.0F);
-            player.displayClientMessage(Component.translatable("item.slowlight.letter_to_later.sealed", seal.days()), true);
-            return InteractionResultHolder.success(stack);
+            player.sendOverlayMessage(Component.translatable("item.slowlight.letter_to_later.sealed", seal.days()));
+            return InteractionResult.SUCCESS;
         }
         long left = daysLeft(seal, level.getGameTime());
         if (left > 0L) {
-            player.displayClientMessage(Component.translatable("item.slowlight.letter_to_later.not_yet", left), true);
-            return InteractionResultHolder.fail(stack);
+            player.sendOverlayMessage(Component.translatable("item.slowlight.letter_to_later.not_yet", left));
+            return InteractionResult.FAIL;
         }
         // The day has come: the wax gives and it is a book again.
         ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
@@ -82,7 +83,7 @@ public class LetterToLaterItem extends Item {
         if (player instanceof ServerPlayer sp) {
             sp.awardStat(SlowlightNights.LETTERS_OPENED.get());
         }
-        return InteractionResultHolder.consume(book);
+        return InteractionResult.CONSUME.heldItemTransformedTo(book);
     }
 
     @Override
@@ -91,19 +92,20 @@ public class LetterToLaterItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip,
+            TooltipFlag flag) {
         WrittenBookContent content = stack.get(DataComponents.WRITTEN_BOOK_CONTENT);
         if (content != null) {
-            tooltip.add(Component.literal(content.title().raw()).withStyle(ChatFormatting.GRAY));
-            tooltip.add(Component.translatable("book.byAuthor", content.author()).withStyle(ChatFormatting.GRAY));
+            tooltip.accept(Component.literal(content.title().raw()).withStyle(ChatFormatting.GRAY));
+            tooltip.accept(Component.translatable("book.byAuthor", content.author()).withStyle(ChatFormatting.GRAY));
         }
         Seal seal = seal(stack);
         Level level = context.level();
         if (!seal.sealed()) {
-            tooltip.add(Component.translatable("item.slowlight.letter_to_later.plan", seal.days()).withStyle(ChatFormatting.DARK_GRAY));
+            tooltip.accept(Component.translatable("item.slowlight.letter_to_later.plan", seal.days()).withStyle(ChatFormatting.DARK_GRAY));
         } else if (level != null) {
             long left = daysLeft(seal, level.getGameTime());
-            tooltip.add((left > 0L
+            tooltip.accept((left > 0L
                     ? Component.translatable("item.slowlight.letter_to_later.not_yet", left)
                     : Component.translatable("item.slowlight.letter_to_later.ready")).withStyle(ChatFormatting.GOLD));
         }

@@ -75,7 +75,7 @@ public final class ReloadChecks {
 
     @SubscribeEvent
     public static void onUnload(ChunkEvent.Unload event) {
-        if (stage == 1 && event.getChunk().getPos().x == CX && event.getChunk().getPos().z == CZ) {
+        if (stage == 1 && event.getChunk().getPos().x() == CX && event.getChunk().getPos().z() == CZ) {
             unloaded = true;
         }
     }

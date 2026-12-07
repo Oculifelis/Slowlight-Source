@@ -71,10 +71,10 @@ public class SundialBlock extends HorizontalDirectionalBlock {
 
     /** The reading for this spot right now: a sine over the day, 15 at noon, 0 from sunset to sunrise. */
     public static int reading(Level level, BlockPos pos) {
-        if (!level.dimensionType().natural() || level.dimensionType().hasFixedTime() || pos.getY() + 1 < level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ())) {
+        if (level.dimensionType().hasFixedTime() || pos.getY() + 1 < level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ())) {
             return 0;
         }
-        long t = level.getDayTime() % 24000L;  // 0 sunrise, 6000 noon, 12000 sunset
+        long t = level.getDefaultClockTime() % 24000L;  // 0 sunrise, 6000 noon, 12000 sunset
         if (t >= 12000L) {
             return 0;
         }
@@ -83,7 +83,7 @@ public class SundialBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moved) {
-        if (!level.isClientSide && !old.is(this)) {
+        if (!level.isClientSide() && !old.is(this)) {
             level.scheduleTick(pos, this, 1);
         }
     }
@@ -100,13 +100,13 @@ public class SundialBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             int hour = reading(level, pos);
-            player.displayClientMessage(hour == 0
+            player.sendOverlayMessage(hour == 0
                     ? Component.translatable("block.slowlight.sundial.none")
-                    : Component.translatable("block.slowlight.sundial.reads", hour), true);
+                    : Component.translatable("block.slowlight.sundial.reads", hour));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -115,12 +115,8 @@ public class SundialBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, net.minecraft.core.Direction direction) {
         return state.getValue(HOUR);
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("block.slowlight.sundial.tip").withStyle(ChatFormatting.GRAY));
-    }
 }

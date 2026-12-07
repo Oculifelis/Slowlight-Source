@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:mazestone_brick"
-  },
+  "ingredient": "twilightforest:mazestone_brick",
   "result": {
     "id": "twilightforest:mossy_mazestone",
     "count": 1

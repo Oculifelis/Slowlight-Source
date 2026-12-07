@@ -7,15 +7,9 @@
     " S "
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_nugget"
-    },
-    "S": {
-      "item": "slowlight:gloamwood_slab"
-    },
-    "P": {
-      "item": "minecraft:paper"
-    }
+    "I": "minecraft:iron_nugget",
+    "S": "slowlight:gloamwood_slab",
+    "P": "minecraft:paper"
   },
   "result": {
     "id": "slowlight:flower_press",

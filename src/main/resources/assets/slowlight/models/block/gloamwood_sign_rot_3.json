@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/template_sign_rot_3",
+  "textures": {
+    "all": "slowlight:block/gloamwood_sign",
+    "particle": "slowlight:block/gloamwood_planks"
+  }
+}

@@ -40,8 +40,8 @@ final class LockerChecks {
                 "locker " + plain.size() + " = " + plain.getContainerSize() + " slots, reinforced " + reinforced.size() + " = "
                         + reinforced.getContainerSize() + " slots (expected 27 and 39)");
 
-        ItemStack left = plain.itemHandler().insertItem(0, new ItemStack(Items.COBBLESTONE, 64), false);
-        int signal = level.getBlockState(PLAIN).getAnalogOutputSignal(level, PLAIN);
+        ItemStack left = Caps.insert(plain.itemHandler(), 0, new ItemStack(Items.COBBLESTONE, 64), false);
+        int signal = level.getBlockState(PLAIN).getAnalogOutputSignal(level, PLAIN, Direction.NORTH);
         check("locker.hopper_inserts", left.isEmpty() && plain.getItem(0).is(Items.COBBLESTONE), "left over " + left + ", slot 0 " + plain.getItem(0));
         check("locker.comparator", signal > 0, "signal " + signal + " with one full stack in 27 slots");
 
@@ -51,13 +51,13 @@ final class LockerChecks {
         level.getBlockState(PLAIN).useItemOn(lock.copy(), level, player, InteractionHand.MAIN_HAND, hit(PLAIN));
         check("locker.plain_takes_no_lock", !plain.isLocked(), "plain locker locked=" + plain.isLocked());
 
-        reinforced.itemHandler().insertItem(0, new ItemStack(Items.COBBLESTONE, 64), false);
+        Caps.insert(reinforced.itemHandler(), 0, new ItemStack(Items.COBBLESTONE, 64), false);
         BlockState state = level.getBlockState(REINFORCED);
         state.useItemOn(lock, level, player, InteractionHand.MAIN_HAND, hit(REINFORCED));
         check("locker.lock_fits", reinforced.isLocked() && reinforced.guarded(), "locked=" + reinforced.isLocked() + ", lock " + reinforced.lock());
 
-        ItemStack refused = reinforced.itemHandler().insertItem(1, new ItemStack(Items.DIRT, 8), false);
-        ItemStack taken = reinforced.itemHandler().extractItem(0, 64, false);
+        ItemStack refused = Caps.insert(reinforced.itemHandler(), 1, new ItemStack(Items.DIRT, 8), false);
+        ItemStack taken = Caps.extract(reinforced.itemHandler(), 0, 64, false);
         check("locker.locked_blocks_hoppers", refused.getCount() == 8 && taken.isEmpty() && reinforced.getItem(0).getCount() == 64,
                 "insert left " + refused + ", extract got " + taken);
 

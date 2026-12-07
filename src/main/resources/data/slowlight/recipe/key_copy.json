@@ -7,12 +7,8 @@
     "o"
   ],
   "key": {
-    "K": {
-      "item": "slowlight:key"
-    },
-    "o": {
-      "item": "minecraft:copper_ingot"
-    }
+    "K": "slowlight:key",
+    "o": "minecraft:copper_ingot"
   },
   "result": {
     "id": "slowlight:key",

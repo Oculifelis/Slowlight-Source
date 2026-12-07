@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
-      "model": "slowlight:block/silvered_gloamwood_hanging_sign"
+    "facing=east": {
+      "model": "slowlight:block/silvered_gloamwood_wall_hanging_sign",
+      "y": 270
+    },
+    "facing=north": {
+      "model": "slowlight:block/silvered_gloamwood_wall_hanging_sign",
+      "y": 180
+    },
+    "facing=south": {
+      "model": "slowlight:block/silvered_gloamwood_wall_hanging_sign"
+    },
+    "facing=west": {
+      "model": "slowlight:block/silvered_gloamwood_wall_hanging_sign",
+      "y": 90
     }
   }
 }

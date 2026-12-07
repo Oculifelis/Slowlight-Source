@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:blackberry"
-  },
+  "ingredient": "twilightforest:blackberry",
   "result": {
     "id": "slowlight:blackberry_preserve",
     "count": 1

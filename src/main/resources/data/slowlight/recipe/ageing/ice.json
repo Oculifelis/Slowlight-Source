@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:water_bucket"
-  },
+  "ingredient": "minecraft:water_bucket",
   "result": {
     "id": "minecraft:ice",
     "count": 1

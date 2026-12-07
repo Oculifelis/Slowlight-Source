@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:milk_bucket"
-  },
+  "ingredient": "minecraft:milk_bucket",
   "result": {
     "id": "slowlight:cheese_wheel",
     "count": 1
