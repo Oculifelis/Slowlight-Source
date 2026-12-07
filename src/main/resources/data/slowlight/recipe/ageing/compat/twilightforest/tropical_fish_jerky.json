@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:tropical_fish"
-  },
+  "ingredient": "minecraft:tropical_fish",
   "result": {
     "id": "twilightforest:tropical_fish_jerky",
     "count": 1

@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:cooked_chicken"
-  },
+  "ingredient": "minecraft:cooked_chicken",
   "result": {
     "id": "twilightforest:chicken_jerky",
     "count": 1

@@ -2,10 +2,11 @@ package dev.slowlight;
 
 import dev.slowlight.block.GloamWeathering;
 import dev.slowlight.block.LapseBlock;
-import dev.slowlight.item.MeadItem;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -27,7 +28,9 @@ import net.neoforged.neoforge.registries.DeferredItem;
  * plank variants matching Rechiseled's oak set (each variant with stairs and a slab), shard clusters, the Gloamwood
  * bookshelf, the Lapse Block, and kiln foods for Twilight Forest, the Undergarden and the Aether. The variant names
  * are Rechiseled's, so data/slowlight/chiseling_recipes/ can hand them to its chisel; without Rechiseled the
- * stonecutter makes them. Models, recipes and tags are written by tools/make_decor_data.py.
+ * stonecutter makes them. Models, recipes and tags are written by tools/make_decor_data.py (on master).
+ *
+ * <p>26.x: blocks carry their id in their properties, so each block gets fresh properties from a supplier.
  */
 public final class SlowlightDecor {
     public static final List<String> GEM_VARIANTS = List.of("chiseled", "chiseled_cubes", "diagonal_tiles", "grid",
@@ -43,17 +46,17 @@ public final class SlowlightDecor {
     static {
         variants("slowlight_shard_block", GEM_VARIANTS, SlowlightDecor::slowlightGem);
     }
-    public static final DeferredBlock<Block> SLOWLIGHT_SHARD_CLUSTER = item(SlowlightBlocks.BLOCKS.register("slowlight_shard_cluster",
-            () -> new AmethystClusterBlock(7, 3, BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_CLUSTER)
-                    .mapColor(MapColor.COLOR_BLUE).lightLevel(s -> 6))));
+    public static final DeferredBlock<Block> SLOWLIGHT_SHARD_CLUSTER = item(SlowlightBlocks.BLOCKS.registerBlock("slowlight_shard_cluster",
+            p -> new AmethystClusterBlock(7, 3, p), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_CLUSTER)
+                    .mapColor(MapColor.COLOR_BLUE).lightLevel(s -> 6)));
 
     public static final DeferredBlock<Block> STILL_SHARD_BLOCK = solid("still_shard_block", SlowlightDecor::stillGem);
     static {
         variants("still_shard_block", GEM_VARIANTS, SlowlightDecor::stillGem);
     }
-    public static final DeferredBlock<Block> STILL_SHARD_CLUSTER = item(SlowlightBlocks.BLOCKS.register("still_shard_cluster",
-            () -> new AmethystClusterBlock(7, 3, BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_CLUSTER)
-                    .mapColor(MapColor.QUARTZ).lightLevel(s -> 2))));
+    public static final DeferredBlock<Block> STILL_SHARD_CLUSTER = item(SlowlightBlocks.BLOCKS.registerBlock("still_shard_cluster",
+            p -> new AmethystClusterBlock(7, 3, p), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_CLUSTER)
+                    .mapColor(MapColor.QUARTZ).lightLevel(s -> 2)));
 
     static {
         variants("gloamwood_planks", PLANK_VARIANTS, () -> BlockBehaviour.Properties.ofFullCopy(SlowlightBlocks.GLOAMWOOD_PLANKS.get()));
@@ -77,11 +80,11 @@ public final class SlowlightDecor {
         }
     }
 
-    public static final DeferredBlock<Block> LAPSE_BLOCK = item(SlowlightBlocks.BLOCKS.register("lapse_block",
-            () -> new LapseBlock(stillGem().noOcclusion()
-                    .isViewBlocking((s, l, p) -> !s.getValue(LapseBlock.LAPSED))
+    public static final DeferredBlock<Block> LAPSE_BLOCK = tippedItem(SlowlightBlocks.BLOCKS.registerBlock("lapse_block",
+            LapseBlock::new, () -> stillGem().noOcclusion()
+                    .isViewBlocking((s, l, p, box) -> !s.getValue(LapseBlock.LAPSED))
                     .isSuffocating((s, l, p) -> !s.getValue(LapseBlock.LAPSED))
-                    .isRedstoneConductor((s, l, p) -> false))));
+                    .isRedstoneConductor((s, l, p) -> false)));
 
     // Kiln foods for other mods' ingredients. Registered always, shown only when their mod is there; their recipes
     // carry a mod_loaded condition.
@@ -93,12 +96,8 @@ public final class SlowlightDecor {
             food("twilightforest", "cured_hydra_chop", 10, 1.0F),
             food("undergarden", "cured_gwibling", 6, 1.0F),
             food("undergarden", "ditchbulb_preserve", 6, 0.6F),
-            new CompatFood("aether", SlowlightItems.ITEMS.register("white_apple_cider",
-                    () -> new MeadItem(new Item.Properties().stacksTo(16).food(new FoodProperties.Builder()
-                            .nutrition(4).saturationModifier(0.4F).alwaysEdible()
-                            .effect(() -> new net.minecraft.world.effect.MobEffectInstance(
-                                    net.minecraft.world.effect.MobEffects.REGENERATION, 5 * 20), 1.0F)
-                            .build())))),
+            new CompatFood("aether", SlowlightItems.ITEMS.registerSimpleItem("white_apple_cider",
+                    p -> SlowlightItems.drink(p, 4, 0.4F, new MobEffectInstance(MobEffects.REGENERATION, 5 * 20)))),
             food("aether", "blue_berry_preserve", 4, 0.5F),
             food("twilightforest", "raspberry_preserve", 6, 0.6F),
             food("twilightforest", "twilight_blueberry_preserve", 6, 0.6F),
@@ -124,12 +123,8 @@ public final class SlowlightDecor {
             borrowed("aerialhell", "cured_turtle_meat", 7, 0.9F),
             borrowed("aerialhell", "stellar_rusk", 5, 0.6F),
             // Aechor petals steeped two days: a light tea, and a moment of the Aether's slow fall.
-            new CompatFood("aether", SlowlightItems.ITEMS.register("aechor_petal_tea",
-                    () -> new MeadItem(new Item.Properties().stacksTo(16).food(new FoodProperties.Builder()
-                            .nutrition(1).saturationModifier(0.2F).alwaysEdible()
-                            .effect(() -> new net.minecraft.world.effect.MobEffectInstance(
-                                    net.minecraft.world.effect.MobEffects.SLOW_FALLING, 30 * 20), 1.0F)
-                            .build())))));
+            new CompatFood("aether", SlowlightItems.ITEMS.registerSimpleItem("aechor_petal_tea",
+                    p -> SlowlightItems.drink(p, 1, 0.2F, new MobEffectInstance(MobEffects.SLOW_FALLING, 30 * 20)))));
 
     private static BlockBehaviour.Properties slowlightGem() {
         return BlockBehaviour.Properties.ofFullCopy(Blocks.AMETHYST_BLOCK).mapColor(MapColor.COLOR_BLUE).lightLevel(s -> 6);
@@ -140,7 +135,7 @@ public final class SlowlightDecor {
     }
 
     private static DeferredBlock<Block> solid(String name, Supplier<BlockBehaviour.Properties> props) {
-        return item(SlowlightBlocks.BLOCKS.register(name, () -> new Block(props.get())));
+        return item(SlowlightBlocks.BLOCKS.registerBlock(name, Block::new, props));
     }
 
     /** Each variant: the block, its stairs and its slab, named the way Rechiseled names its own. */
@@ -150,13 +145,13 @@ public final class SlowlightDecor {
         WeatheringCopper.WeatherState age = WeatheringCopper.WeatherState.UNAFFECTED;
         for (String v : names) {
             DeferredBlock<Block> block = wood
-                    ? item(SlowlightBlocks.BLOCKS.register(base + "_" + v, () -> new GloamWeathering.Planks(age, props.get())))
+                    ? item(SlowlightBlocks.BLOCKS.registerBlock(base + "_" + v, p -> new GloamWeathering.Planks(age, p), props))
                     : solid(base + "_" + v, props);
-            item(SlowlightBlocks.BLOCKS.register(base + "_" + v + "_stairs", () -> wood
-                    ? new GloamWeathering.Stairs(age, block.get().defaultBlockState(), props.get())
-                    : new StairBlock(block.get().defaultBlockState(), props.get())));
-            item(SlowlightBlocks.BLOCKS.register(base + "_" + v + "_slab",
-                    () -> wood ? new GloamWeathering.Slab(age, props.get()) : new SlabBlock(props.get())));
+            item(SlowlightBlocks.BLOCKS.registerBlock(base + "_" + v + "_stairs", p -> wood
+                    ? new GloamWeathering.Stairs(age, block.get().defaultBlockState(), p)
+                    : new StairBlock(block.get().defaultBlockState(), p), props));
+            item(SlowlightBlocks.BLOCKS.registerBlock(base + "_" + v + "_slab",
+                    p -> wood ? new GloamWeathering.Slab(age, p) : new SlabBlock(p), props));
         }
     }
 
@@ -169,13 +164,18 @@ public final class SlowlightDecor {
         return chipped.contains("oak") ? chipped.replace("oak", "gloamwood") : chipped.replace("bookshelf", "gloamwood_bookshelf");
     }
 
+    private static DeferredBlock<Block> tippedItem(DeferredBlock<Block> block) {
+        BLOCK_ITEMS.add(SlowlightItems.tipped(block));
+        return block;
+    }
+
     private static DeferredBlock<Block> item(DeferredBlock<Block> block) {
-        BLOCK_ITEMS.add(SlowlightItems.ITEMS.registerSimpleBlockItem(block));
+        BLOCK_ITEMS.add(SlowlightItems.woodItem(block));
         return block;
     }
 
     private static CompatFood food(String mod, String name, int nutrition, float saturation) {
-        return new CompatFood(mod, SlowlightItems.ITEMS.registerSimpleItem(name, new Item.Properties()
+        return new CompatFood(mod, SlowlightItems.ITEMS.registerSimpleItem(name, p -> p
                 .food(new FoodProperties.Builder().nutrition(nutrition).saturationModifier(saturation).build())));
     }
 

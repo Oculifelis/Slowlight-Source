@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:maloberry"
-  },
+  "ingredient": "twilightforest:maloberry",
   "result": {
     "id": "slowlight:maloberry_preserve",
     "count": 1

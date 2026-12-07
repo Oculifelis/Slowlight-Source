@@ -3,17 +3,19 @@ package dev.slowlight.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.slowlight.block.PressedFlowersBlock;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.geometry.ItemQuads;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -21,17 +23,18 @@ import net.minecraft.world.item.ItemStack;
  * petals with no art of its own. The icon's pixels are sorted into hue groups, leaving out the green of stems and
  * leaves: the biggest group is the petals' colour, the next (if there is enough of it) the centre's, as a daisy's
  * yellow middle. How much bloom there is and whether it has two colours choose the look (PressedFlowersRenderer).
+ *
+ * <p>26.x: item models are resolved into an item render state; its layers' quads and particle sprite stand in for
+ * the old baked model's.
  */
 public final class FlowerColours {
     /** petals and centre as 0xRRGGBB, bloom = how many petal pixels the icon has, twoTone = a real second colour,
      * glow = how bright the flower is drawn whatever the light around it (0-15): its block's own light, or an emissive
-     * model's (NeoForge's block_light in a model element is baked into the quads' lightmap). */
+     * model's (a model element's light_emission is carried by its quads). */
     public record Look(int petals, int centre, int bloom, boolean twoTone, int glow) {
     }
 
     private static final Map<Item, Look> CACHE = new HashMap<>();
-    private static final Direction[] SIDES = {null, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP,
-            Direction.DOWN};
     private static final Look PLAIN = new Look(0xE8A0C0, 0xC06080, 30, false, 0);
 
     private FlowerColours() {
@@ -44,35 +47,63 @@ public final class FlowerColours {
 
     public static Look of(Item flower) {
         return CACHE.computeIfAbsent(flower, f -> {
-            Look l = read(f);
-            int glow = Math.max(PressedFlowersBlock.glow(f), emissive(f));
+            Resolved r = resolve(f);
+            Look l = read(r);
+            int glow = Math.max(PressedFlowersBlock.glow(f), r.emissive());
             return new Look(l.petals(), l.centre(), l.bloom(), l.twoTone(), glow);
         });
     }
 
-    /** The brightest block light baked into any of the flower's item model quads (0 when nothing is emissive). Each
-     * vertex is 8 ints in the BLOCK format; the lightmap is the 7th, block light in its low half. */
-    private static int emissive(Item flower) {
-        BakedModel model = Minecraft.getInstance().getItemRenderer().getModel(new ItemStack(flower), null, null, 0);
-        RandomSource random = RandomSource.create(42);
-        int glow = 0;
-        for (Direction side : SIDES) {
-            for (BakedQuad quad : model.getQuads(null, side, random)) {
-                int[] v = quad.getVertices();
-                for (int i = 6; i < v.length; i += 8) {
-                    glow = Math.max(glow, (v[i] & 0xFFFF) >> 4);
-                }
-            }
-        }
-        return Math.min(glow, 15);
+    /** The flower's icon as the game would draw it: its particle sprite and the brightest light its quads carry. */
+    private record Resolved(Material.Baked particle, int emissive) {
     }
 
-    private static Look read(Item flower) {
+    /** An item render state that keeps what its model hands each layer: 26.3 keeps a layer's quads in an ItemQuads
+     * record with no getter, so this state's layers note the quads and particle sprite as they are set. */
+    private static final class Recording extends ItemStackRenderState {
+        final List<BakedQuad> quads = new ArrayList<>();
+        Material.Baked particle;
+
+        final class Layer extends LayerRenderState {
+            @Override
+            public void setQuads(ItemQuads q) {
+                quads.addAll(q.all());
+                super.setQuads(q);
+            }
+
+            @Override
+            public void setParticleMaterial(Material.Baked m) {
+                if (particle == null) {
+                    particle = m;
+                }
+                super.setParticleMaterial(m);
+            }
+        }
+
+        @Override
+        public LayerRenderState newLayer() {
+            return new Layer();
+        }
+    }
+
+    private static Resolved resolve(Item flower) {
         Minecraft mc = Minecraft.getInstance();
-        TextureAtlasSprite sprite = mc.getItemRenderer().getModel(new ItemStack(flower), null, null, 0).getParticleIcon();
-        ResourceLocation name = sprite.contents().name();
-        ResourceLocation file = name.withPath(p -> "textures/" + p + ".png");
-        try (InputStream in = mc.getResourceManager().open(file); NativeImage img = NativeImage.read(in)) {
+        Recording state = new Recording();
+        mc.getItemModelResolver().updateForTopItem(state, new ItemStack(flower), ItemDisplayContext.GUI, mc.level, null, 0);
+        int glow = 0;
+        for (BakedQuad quad : state.quads) {
+            glow = Math.max(glow, quad.materialInfo().lightEmission());
+        }
+        return new Resolved(state.particle, Math.min(glow, 15));
+    }
+
+    private static Look read(Resolved r) {
+        if (r.particle() == null) {
+            return PLAIN;
+        }
+        Identifier name = r.particle().sprite().contents().name();
+        Identifier file = name.withPath(p -> "textures/" + p + ".png");
+        try (InputStream in = Minecraft.getInstance().getResourceManager().open(file); NativeImage img = NativeImage.read(in)) {
             return read(img);
         } catch (Exception e) {
             return PLAIN;
@@ -86,11 +117,11 @@ public final class FlowerColours {
         float[] hsv = new float[3];
         for (int y = 0; y < img.getHeight(); y++) {
             for (int x = 0; x < img.getWidth(); x++) {
-                int abgr = img.getPixelRGBA(x, y);
-                if ((abgr >>> 24) < 128) {
+                int argb = img.getPixel(x, y);
+                if ((argb >>> 24) < 128) {
                     continue;
                 }
-                int r = abgr & 0xFF, g = (abgr >> 8) & 0xFF, b = (abgr >> 16) & 0xFF;
+                int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
                 java.awt.Color.RGBtoHSB(r, g, b, hsv);
                 float deg = hsv[0] * 360F;
                 if (hsv[1] > 0.25F && deg > 70F && deg < 170F) {

@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:sugar_cane"
-  },
+  "ingredient": "minecraft:sugar_cane",
   "result": {
     "id": "minecraft:paper",
     "count": 1

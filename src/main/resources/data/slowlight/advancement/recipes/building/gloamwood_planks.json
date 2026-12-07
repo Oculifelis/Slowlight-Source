@@ -14,7 +14,9 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "slowlight:gloamwood_planks"
+        "recipes": [
+          "slowlight:gloamwood_planks"
+        ]
       }
     }
   },

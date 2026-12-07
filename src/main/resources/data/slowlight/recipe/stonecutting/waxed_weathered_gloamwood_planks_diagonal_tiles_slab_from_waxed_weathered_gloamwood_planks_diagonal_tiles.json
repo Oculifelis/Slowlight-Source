@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:waxed_weathered_gloamwood_planks_diagonal_tiles"
-  },
+  "ingredient": "slowlight:waxed_weathered_gloamwood_planks_diagonal_tiles",
   "result": {
     "id": "slowlight:waxed_weathered_gloamwood_planks_diagonal_tiles_slab",
     "count": 2

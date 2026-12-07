@@ -16,7 +16,9 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "slowlight:waxed_weathered_gloamwood_door_from_honeycomb"
+        "recipes": [
+          "slowlight:waxed_weathered_gloamwood_door_from_honeycomb"
+        ]
       }
     }
   },

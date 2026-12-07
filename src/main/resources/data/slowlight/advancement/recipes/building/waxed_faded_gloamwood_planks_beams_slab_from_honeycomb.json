@@ -16,7 +16,9 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "slowlight:waxed_faded_gloamwood_planks_beams_slab_from_honeycomb"
+        "recipes": [
+          "slowlight:waxed_faded_gloamwood_planks_beams_slab_from_honeycomb"
+        ]
       }
     }
   },

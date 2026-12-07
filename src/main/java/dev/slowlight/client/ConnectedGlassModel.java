@@ -1,77 +1,89 @@
 package dev.slowlight.client;
 
-import com.google.gson.JsonDeserializationContext;
-import com.google.gson.JsonObject;
+import com.mojang.math.Quadrant;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.slowlight.Slowlight;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.BlockElementFace;
-import net.minecraft.client.renderer.block.model.BlockFaceUV;
-import net.minecraft.client.renderer.block.model.FaceBakery;
-import net.minecraft.client.renderer.block.model.ItemOverrides;
-import net.minecraft.client.renderer.block.model.ItemTransforms;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.client.resources.model.BlockModelRotation;
-import net.minecraft.client.resources.model.Material;
+import java.util.Optional;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.dispatch.BlockModelRotation;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.ModelBaker;
-import net.minecraft.client.resources.model.ModelState;
+import net.minecraft.client.resources.model.ResolvableModel;
+import net.minecraft.client.resources.model.cuboid.CuboidFace;
+import net.minecraft.client.resources.model.cuboid.FaceBakery;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.client.ChunkRenderTypeSet;
-import net.neoforged.neoforge.client.event.ModelEvent;
-import net.neoforged.neoforge.client.model.IDynamicBakedModel;
-import net.neoforged.neoforge.client.model.data.ModelData;
-import net.neoforged.neoforge.client.model.data.ModelProperty;
-import net.neoforged.neoforge.client.model.geometry.IGeometryBakingContext;
-import net.neoforged.neoforge.client.model.geometry.IGeometryLoader;
-import net.neoforged.neoforge.client.model.geometry.IUnbakedGeometry;
+import net.neoforged.neoforge.client.event.RegisterBlockStateModels;
+import net.neoforged.neoforge.client.model.DynamicBlockStateModel;
+import net.neoforged.neoforge.client.model.block.CustomUnbakedBlockStateModel;
 import org.joml.Vector3f;
 
 /**
- * Connected glass, a block model with {@code "loader": "slowlight:connected"} and the five sprites of
- * {@link ConnectedGlass#VARIANTS} as its textures. Every quadrant of every face is baked once per sprite; drawing a
- * block only picks from them.
+ * Connected glass, named in a blockstate as {@code {"type": "slowlight:connected", "textures": {...}}} with the five
+ * sprites of {@link ConnectedGlass#VARIANTS}, and {@code "pattern": n} for glass whose picture spans n x n blocks. Every quadrant of every face is baked once per sprite; drawing a block
+ * only picks from them.
  */
 public final class ConnectedGlassModel {
-    public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "connected");
-    /** Quad per face quadrant, index face * 4 + quadrant; the value is sprite + 5 * tile. */
-    static final ModelProperty<byte[]> PICKS = new ModelProperty<>();
+    public static final Identifier ID = Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "connected");
 
     private ConnectedGlassModel() {
     }
 
-    public static void register(ModelEvent.RegisterGeometryLoaders event) {
-        event.register(ID, Loader.INSTANCE);
+    public static void register(RegisterBlockStateModels event) {
+        event.registerModel(ID, Unbaked.CODEC);
     }
 
-    enum Loader implements IGeometryLoader<Geometry> {
-        INSTANCE;
+    public record Textures(Identifier isolated, Identifier all, Identifier h, Identifier v, Identifier inner,
+                           Optional<Identifier> particle) {
+        static final Codec<Textures> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Identifier.CODEC.fieldOf("isolated").forGetter(Textures::isolated),
+                Identifier.CODEC.fieldOf("all").forGetter(Textures::all),
+                Identifier.CODEC.fieldOf("h").forGetter(Textures::h),
+                Identifier.CODEC.fieldOf("v").forGetter(Textures::v),
+                Identifier.CODEC.fieldOf("inner").forGetter(Textures::inner),
+                Identifier.CODEC.optionalFieldOf("particle").forGetter(Textures::particle)).apply(i, Textures::new));
 
-        @Override
-        public Geometry read(JsonObject json, JsonDeserializationContext context) {
-            return new Geometry(json.has("pattern") ? json.get("pattern").getAsInt() : 1);
+        Identifier[] list() {
+            return new Identifier[] {isolated, all, h, v, inner};
         }
     }
 
-    /** {@code n}: mosaic and rose are one picture over n x n blocks, each block showing its own tile. */
-    record Geometry(int n) implements IUnbakedGeometry<Geometry> {
+    public record Unbaked(Textures textures, int pattern) implements CustomUnbakedBlockStateModel {
+        public static final MapCodec<Unbaked> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+                Textures.CODEC.fieldOf("textures").forGetter(Unbaked::textures),
+                Codec.INT.optionalFieldOf("pattern", 1).forGetter(Unbaked::pattern)).apply(i, Unbaked::new));
+
         @Override
-        public BakedModel bake(IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> sprites,
-                               ModelState state, ItemOverrides overrides) {
-            TextureAtlasSprite[] mats = new TextureAtlasSprite[ConnectedGlass.VARIANTS.length];
-            for (int i = 0; i < mats.length; i++) {
-                mats[i] = sprites.apply(context.getMaterial(ConnectedGlass.VARIANTS[i]));
+        public MapCodec<Unbaked> codec() {
+            return CODEC;
+        }
+
+        @Override
+        public void resolveDependencies(ResolvableModel.Resolver resolver) {
+            // sprites only, no parent models
+        }
+
+        @Override
+        public BlockStateModel bake(ModelBaker baker) {
+            Identifier[] ids = textures.list();
+            Material.Baked[] mats = new Material.Baked[ids.length];
+            for (int i = 0; i < ids.length; i++) {
+                mats[i] = baker.materials().get(new Material(ids[i], true), () -> ID.toString());
             }
-            FaceBakery bakery = new FaceBakery();
-            int tiles = n * n;
+            // quads[face][quadrant][sprite + 5 * tile]
+            int n = Math.max(1, pattern), tiles = n * n;
             BakedQuad[][][] quads = new BakedQuad[6][4][mats.length * tiles];
+            int flags = 0;
             for (Direction face : Direction.values()) {
                 for (int sv = -1; sv <= 1; sv += 2) {
                     for (int su = -1; su <= 1; su += 2) {
@@ -79,55 +91,76 @@ public final class ConnectedGlassModel {
                         Vector3f from = new Vector3f(b[0], b[1], b[2]);
                         Vector3f to = new Vector3f(b[3], b[4], b[5]);
                         for (int t = 0; t < tiles; t++) {
-                            BlockElementFace ef = new BlockElementFace(face, -1, "", new BlockFaceUV(ConnectedGlass.uv(face, b, n, t), 0));
+                            float[] uv = ConnectedGlass.uv(face, b, n, t);
+                            CuboidFace cf = new CuboidFace(face, -1, "", new CuboidFace.UVs(uv[0], uv[1], uv[2], uv[3]), Quadrant.R0);
                             for (int s = 0; s < mats.length; s++) {
-                                quads[face.get3DDataValue()][ConnectedGlass.quadrant(su, sv)][s + mats.length * t] =
-                                        bakery.bakeQuad(from, to, ef, mats[s], face, BlockModelRotation.X0_Y0, null, true);
+                                BakedQuad q = FaceBakery.bakeQuad(baker, from, to, cf, mats[s], face,
+                                        BlockModelRotation.IDENTITY, null, face, 0); // shade by the face's own direction
+                                quads[face.get3DDataValue()][ConnectedGlass.quadrant(su, sv)][s + mats.length * t] = q;
+                                flags |= q.materialInfo().flags();
                             }
                         }
                     }
                 }
             }
-            TextureAtlasSprite particle = context.hasMaterial("particle") ? sprites.apply(context.getMaterial("particle")) : mats[ConnectedGlass.ISOLATED];
-            return new Baked(quads, n, particle, context.getTransforms());
+            Material.Baked particle = textures.particle()
+                    .map(id -> baker.materials().get(new Material(id, true), () -> ID.toString()))
+                    .orElse(mats[ConnectedGlass.ISOLATED]);
+            return new Baked(quads, n, particle, flags);
         }
     }
 
-    record Baked(BakedQuad[][][] quads, int n, TextureAtlasSprite particle, ItemTransforms transforms) implements IDynamicBakedModel {
-        private static final ChunkRenderTypeSet TRANSLUCENT = ChunkRenderTypeSet.of(RenderType.translucent());
-
+    record Baked(BakedQuad[][][] quads, int n, Material.Baked particle, int flags) implements DynamicBlockStateModel {
         @Override
-        public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
-            byte[] picks = new byte[24];
+        public void collectParts(BlockAndTintGetter level, BlockPos pos, BlockState state, RandomSource random, List<BlockStateModelPart> parts) {
+            @SuppressWarnings("unchecked")
+            List<BakedQuad>[] faces = new List[6];
             for (Direction face : Direction.values()) {
+                List<BakedQuad> list = new ArrayList<>(4);
                 int tile = ConnectedGlass.VARIANTS.length * ConnectedGlass.tile(pos, face, n);
                 for (int sv = -1; sv <= 1; sv += 2) {
                     for (int su = -1; su <= 1; su += 2) {
-                        picks[face.get3DDataValue() * 4 + ConnectedGlass.quadrant(su, sv)] =
-                                (byte) (tile + ConnectedGlass.pick(level::getBlockState, pos, state, face, su, sv));
+                        int s = tile + ConnectedGlass.pick(level::getBlockState, pos, state, face, su, sv);
+                        list.add(quads[face.get3DDataValue()][ConnectedGlass.quadrant(su, sv)][s]);
                     }
                 }
+                faces[face.get3DDataValue()] = list;
             }
-            return data.derive().with(PICKS, picks).build();
+            parts.add(new Part(faces, particle, flags));
+        }
+
+        /** Without a world (item frames, falling blocks): the plain look. */
+        @Override
+        public void collectParts(RandomSource random, List<BlockStateModelPart> parts) {
+            @SuppressWarnings("unchecked")
+            List<BakedQuad>[] faces = new List[6];
+            for (Direction face : Direction.values()) {
+                List<BakedQuad> list = new ArrayList<>(4);
+                for (int q = 0; q < 4; q++) {
+                    list.add(quads[face.get3DDataValue()][q][ConnectedGlass.ISOLATED]);
+                }
+                faces[face.get3DDataValue()] = list;
+            }
+            parts.add(new Part(faces, particle, flags));
         }
 
         @Override
-        public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random, ModelData data, RenderType type) {
-            if (side == null) {
-                return List.of();
-            }
-            byte[] picks = data.get(PICKS);
-            BakedQuad[][] face = quads[side.get3DDataValue()];
-            BakedQuad[] out = new BakedQuad[4];
-            for (int q = 0; q < 4; q++) {
-                out[q] = face[q][picks == null ? ConnectedGlass.ISOLATED : picks[side.get3DDataValue() * 4 + q]];
-            }
-            return List.of(out);
+        @SuppressWarnings("deprecation")
+        public Material.Baked particleMaterial() {
+            return particle;
         }
 
         @Override
-        public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-            return TRANSLUCENT;
+        @SuppressWarnings("deprecation")
+        public int materialFlags() {
+            return flags;
+        }
+    }
+
+    record Part(List<BakedQuad>[] faces, Material.Baked particle, int flags) implements BlockStateModelPart {
+        @Override
+        public List<BakedQuad> getQuads(Direction side) {
+            return side == null ? List.of() : faces[side.get3DDataValue()];
         }
 
         @Override
@@ -136,33 +169,13 @@ public final class ConnectedGlassModel {
         }
 
         @Override
-        public boolean isGui3d() {
-            return true;
-        }
-
-        @Override
-        public boolean usesBlockLight() {
-            return true;
-        }
-
-        @Override
-        public boolean isCustomRenderer() {
-            return false;
-        }
-
-        @Override
-        public TextureAtlasSprite getParticleIcon() {
+        public Material.Baked particleMaterial() {
             return particle;
         }
 
         @Override
-        public ItemTransforms getTransforms() {
-            return transforms;
-        }
-
-        @Override
-        public ItemOverrides getOverrides() {
-            return ItemOverrides.EMPTY;
+        public int materialFlags() {
+            return flags;
         }
     }
 }

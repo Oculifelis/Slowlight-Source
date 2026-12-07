@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:cooked_beef"
-  },
+  "ingredient": "minecraft:cooked_beef",
   "result": {
     "id": "twilightforest:beef_jerky",
     "count": 1

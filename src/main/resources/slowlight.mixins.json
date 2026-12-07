@@ -3,6 +3,10 @@
   "minVersion": "0.8",
   "package": "dev.slowlight.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["DecoratedPotPatternsMixin"],
-  "injectors": { "defaultRequire": 1 }
+  "mixins": [
+    "FireBlockAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

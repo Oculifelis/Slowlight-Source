@@ -3,12 +3,5 @@
     "type": "connecting",
     "layout": "pieced",
     "render_type": "translucent"
-  },
-  "animation": {
-    "width": 16,
-    "height": 16,
-    "frames": [
-      0
-    ]
   }
 }

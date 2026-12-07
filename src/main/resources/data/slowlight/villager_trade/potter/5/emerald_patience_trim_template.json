@@ -1,0 +1,15 @@
+{
+  "wants": {
+    "id": "minecraft:emerald",
+    "count": 24
+  },
+  "gives": {
+    "id": "slowlight:patience_armor_trim_smithing_template"
+  },
+  "max_uses": 2,
+  "xp": 30,
+  "reputation_discount": 0.05,
+  "additional_wants": {
+    "id": "slowlight:slowlight_shard"
+  }
+}

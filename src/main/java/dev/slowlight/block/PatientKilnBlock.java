@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightBlockEntities;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -13,7 +12,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -44,7 +42,6 @@ import java.util.List;
  * the polite way to ask.
  */
 public class PatientKilnBlock extends BaseEntityBlock {
-    public static final MapCodec<PatientKilnBlock> CODEC = simpleCodec(PatientKilnBlock::new);
 
     /** Shut while a batch is ageing. The model shows a sealed lid; nothing else moves. */
     public static final BooleanProperty WORKING = BlockStateProperties.LIT;
@@ -54,10 +51,6 @@ public class PatientKilnBlock extends BaseEntityBlock {
         registerDefaultState(stateDefinition.any().setValue(WORKING, false));
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<net.minecraft.world.level.block.Block, BlockState> builder) {
@@ -86,37 +79,37 @@ public class PatientKilnBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return null;
         }
         return createTickerHelper(type, SlowlightBlockEntities.PATIENT_KILN.get(), PatientKilnBlockEntity::serverTick);
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof PatientKilnBlockEntity kiln)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         if (stack.isEmpty()) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         ItemStack left = kiln.offer(stack);
         if (left.getCount() == stack.getCount()) {
             if (kiln.accepts(stack)) {
                 // A good item, but the kiln is busy with something else: let it say how it is getting on.
-                return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+                return InteractionResult.TRY_WITH_EMPTY_HAND;
             }
-            if (!level.isClientSide) {
-                player.displayClientMessage(Component.translatable("block.slowlight.patient_kiln.unknown"), true);
+            if (!level.isClientSide()) {
+                player.sendOverlayMessage(Component.translatable("block.slowlight.patient_kiln.unknown"));
             }
-            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            return InteractionResult.SUCCESS;
         }
         player.setItemInHand(hand, left);
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             level.playSound(null, pos, SoundEvents.DECORATED_POT_INSERT, SoundSource.BLOCKS, 0.7F, 1.1F);
         }
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -128,27 +121,19 @@ public class PatientKilnBlock extends BaseEntityBlock {
         // batch back out mid-wait throws the wait away, so it asks for a sneak first.
         ItemStack taken = player.isSecondaryUseActive() ? kiln.takeOut() : kiln.takeFinished();
         if (taken.isEmpty()) {
-            if (!level.isClientSide) {
-                player.displayClientMessage(kiln.status(), true);
+            if (!level.isClientSide()) {
+                player.sendOverlayMessage(kiln.status());
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return InteractionResult.SUCCESS;
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             kiln.claimedBy(player);
             if (!player.getInventory().add(taken)) {
-                player.drop(taken, false);
+                player.drop(taken, false, net.minecraft.util.Prediction.SERVER_ONLY);
             }
             level.playSound(null, pos, SoundEvents.DECORATED_POT_INSERT, SoundSource.BLOCKS, 0.7F, 0.8F);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
-    }
-
-    @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof PatientKilnBlockEntity kiln) {
-            kiln.dropContents(level, pos);
-        }
-        super.onRemove(state, level, pos, newState, movedByPiston);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -164,11 +149,6 @@ public class PatientKilnBlock extends BaseEntityBlock {
                 0.0D, 0.015D, 0.0D);
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("block.slowlight.patient_kiln.tip").withStyle(ChatFormatting.GRAY));
-        super.appendHoverText(stack, context, tooltip, flag);
-    }
 
     @Override
     protected boolean hasAnalogOutputSignal(BlockState state) {
@@ -176,7 +156,7 @@ public class PatientKilnBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, net.minecraft.core.Direction direction) {
         return level.getBlockEntity(pos) instanceof PatientKilnBlockEntity kiln ? kiln.comparatorSignal() : 0;
     }
 

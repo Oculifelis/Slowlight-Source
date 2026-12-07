@@ -3,17 +3,17 @@ package dev.slowlight.client;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleProvider;
-import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.SpriteSet;
-import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.particle.SingleQuadParticle;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 
 /**
  * A small moth that circles the light it came to for a few seconds, wings beating (two frames), and drifts off.
  * It orbits the point it was spawned at, a little higher and lower as it goes.
  */
-public class MothParticle extends TextureSheetParticle {
+public class MothParticle extends SingleQuadParticle {
     private final SpriteSet sprites;
     private final double cx;
     private final double cy;
@@ -23,7 +23,7 @@ public class MothParticle extends TextureSheetParticle {
     private float angle;
 
     protected MothParticle(ClientLevel level, double x, double y, double z, SpriteSet sprites) {
-        super(level, x, y, z);
+        super(level, x, y, z, sprites.get(0, 1));
         this.sprites = sprites;
         this.cx = x;
         this.cy = y;
@@ -39,7 +39,6 @@ public class MothParticle extends TextureSheetParticle {
         xo = this.x;
         yo = this.y;
         zo = this.z;
-        setSprite(sprites.get(0, 1));
     }
 
     private void place() {
@@ -61,13 +60,13 @@ public class MothParticle extends TextureSheetParticle {
         place();
         setSprite(sprites.get((age / 2) % 2, 1));
         if (age > lifetime - 10) {
-            alpha = (lifetime - age) / 10.0F;
+            setAlpha((lifetime - age) / 10.0F);
         }
     }
 
     @Override
-    public ParticleRenderType getRenderType() {
-        return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
+    protected SingleQuadParticle.Layer getLayer() {
+        return SingleQuadParticle.Layer.TRANSLUCENT;
     }
 
     public static class Provider implements ParticleProvider<SimpleParticleType> {
@@ -79,7 +78,7 @@ public class MothParticle extends TextureSheetParticle {
 
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z,
-                                       double dx, double dy, double dz) {
+                                       double dx, double dy, double dz, RandomSource random) {
             return new MothParticle(level, x, y, z, sprites);
         }
     }

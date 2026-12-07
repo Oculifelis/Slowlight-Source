@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:gloamwood_planks_small_bricks"
-  },
+  "ingredient": "slowlight:gloamwood_planks_small_bricks",
   "result": {
     "id": "slowlight:gloamwood_planks",
     "count": 1

@@ -16,7 +16,9 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "slowlight:gloamwood_sign"
+        "recipes": [
+          "slowlight:gloamwood_sign"
+        ]
       }
     }
   },

@@ -10,18 +10,21 @@
           "name": "slowlight:keepsake_urn"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        },
-        {
-          "condition": "minecraft:block_state_property",
-          "block": "slowlight:keepsake_urn",
-          "properties": {
-            "sealed": "false"
+      "condition": {
+        "type": "minecraft:all_of",
+        "terms": [
+          {
+            "type": "minecraft:survives_explosion"
+          },
+          {
+            "type": "minecraft:match_block",
+            "blocks": "slowlight:keepsake_urn",
+            "state": {
+              "sealed": "false"
+            }
           }
-        }
-      ]
+        ]
+      }
     },
     {
       "rolls": 1,
@@ -30,23 +33,19 @@
         {
           "type": "minecraft:item",
           "name": "minecraft:brick",
-          "functions": [
-            {
-              "function": "minecraft:set_count",
-              "count": 2
-            }
-          ]
-        }
-      ],
-      "conditions": [
-        {
-          "condition": "minecraft:block_state_property",
-          "block": "slowlight:keepsake_urn",
-          "properties": {
-            "sealed": "true"
+          "modifier": {
+            "type": "minecraft:set_count",
+            "count": 2
           }
         }
-      ]
+      ],
+      "condition": {
+        "type": "minecraft:match_block",
+        "blocks": "slowlight:keepsake_urn",
+        "state": {
+          "sealed": "true"
+        }
+      }
     }
   ]
 }

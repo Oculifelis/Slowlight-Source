@@ -16,7 +16,9 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "slowlight:patience_armor_trim_smithing_template"
+        "recipes": [
+          "slowlight:patience_armor_trim_smithing_template"
+        ]
       }
     }
   },

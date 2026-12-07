@@ -21,7 +21,7 @@ final class TipChecks {
                 continue;
             }
             String key = item.getDescriptionId() + ".tip";
-            if (!I18n.exists(key)) {
+            if (!net.minecraft.locale.Language.getInstance().has(key)) {
                 continue;
             }
             checked++;

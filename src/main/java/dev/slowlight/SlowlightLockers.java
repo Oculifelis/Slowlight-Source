@@ -11,11 +11,10 @@ import dev.slowlight.locker.LockerSize;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -50,33 +49,33 @@ public final class SlowlightLockers {
 
     /** Columns and rows of a locker's inventory, read from data. */
     public static final DataMapType<Block, LockerSize> LOCKER_SIZE = DataMapType.builder(
-            ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "locker_size"), Registries.BLOCK, LockerSize.CODEC).build();
+            Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "locker_size"), Registries.BLOCK, LockerSize.CODEC).build();
 
-    public static final DeferredBlock<LockerBlock> LOCKER = SlowlightBlocks.BLOCKS.register("locker",
-            () -> new LockerBlock(false, BlockBehaviour.Properties.ofFullCopy(Blocks.CHEST)
+    public static final DeferredBlock<LockerBlock> LOCKER = SlowlightBlocks.BLOCKS.registerBlock("locker",
+            p -> new LockerBlock(false, p), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.CHEST)
                     .mapColor(MapColor.TERRACOTTA_BLUE).strength(2.5F).sound(SoundType.WOOD)
-                    .noOcclusion().pushReaction(PushReaction.BLOCK)));
-    public static final DeferredBlock<LockerBlock> REINFORCED_LOCKER = SlowlightBlocks.BLOCKS.register("reinforced_locker",
-            () -> new LockerBlock(true, BlockBehaviour.Properties.ofFullCopy(Blocks.CHEST)
+                    .noOcclusion().pushReaction(PushReaction.IMMOVEABLE));
+    public static final DeferredBlock<LockerBlock> REINFORCED_LOCKER = SlowlightBlocks.BLOCKS.registerBlock("reinforced_locker",
+            p -> new LockerBlock(true, p), () -> BlockBehaviour.Properties.ofFullCopy(Blocks.CHEST)
                     .mapColor(MapColor.TERRACOTTA_BLUE).strength(8.0F, 20.0F).sound(SoundType.WOOD)
-                    .noOcclusion().pushReaction(PushReaction.BLOCK)));
+                    .noOcclusion().pushReaction(PushReaction.IMMOVEABLE));
     public static final DeferredItem<BlockItem> LOCKER_ITEM = SlowlightItems.ITEMS.registerSimpleBlockItem(LOCKER);
     public static final DeferredItem<BlockItem> REINFORCED_LOCKER_ITEM = SlowlightItems.ITEMS.registerSimpleBlockItem(REINFORCED_LOCKER);
 
-    public static final DeferredItem<KeyItem> KEY = SlowlightItems.ITEMS.register("key",
-            () -> new KeyItem(new Item.Properties().stacksTo(1)));
-    public static final DeferredItem<LockItem> LOCK = SlowlightItems.ITEMS.register("lock",
-            () -> new LockItem(new Item.Properties().stacksTo(16)));
+    public static final DeferredItem<KeyItem> KEY = SlowlightItems.ITEMS.registerItem("key",
+            KeyItem::new, p -> p.stacksTo(1));
+    public static final DeferredItem<LockItem> LOCK = SlowlightItems.ITEMS.registerItem("lock",
+            LockItem::new, p -> p.stacksTo(16));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<LockerBlockEntity>> LOCKER_BE =
-            SlowlightBlockEntities.BLOCK_ENTITIES.register("locker", () -> BlockEntityType.Builder
-                    .of(LockerBlockEntity::new, LOCKER.get(), REINFORCED_LOCKER.get()).build(null));
+            SlowlightBlockEntities.BLOCK_ENTITIES.register("locker", () -> new BlockEntityType<>(LockerBlockEntity::new,
+                    LOCKER.get(), REINFORCED_LOCKER.get()));
 
     public static final DeferredHolder<MenuType<?>, MenuType<LockerMenu>> LOCKER_MENU = MENUS.register("locker",
             () -> IMenuTypeExtension.create(LockerMenu::client));
 
     public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<KeyedRecipe>> KEYED =
-            SlowlightRecipes.RECIPE_SERIALIZERS.register("keyed", KeyedRecipe.Serializer::new);
+            SlowlightRecipes.RECIPE_SERIALIZERS.register("keyed", () -> KeyedRecipe.SERIALIZER);
 
     private SlowlightLockers() {
     }

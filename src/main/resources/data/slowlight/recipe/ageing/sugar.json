@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:honey_block"
-  },
+  "ingredient": "minecraft:honey_block",
   "result": {
     "id": "minecraft:sugar",
     "count": 12

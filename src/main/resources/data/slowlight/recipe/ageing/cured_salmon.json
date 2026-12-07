@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:cooked_salmon"
-  },
+  "ingredient": "minecraft:cooked_salmon",
   "result": {
     "id": "slowlight:cured_salmon",
     "count": 1

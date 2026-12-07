@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:torchberries"
-  },
+  "ingredient": "twilightforest:torchberries",
   "result": {
     "id": "slowlight:torchberry_preserve",
     "count": 1

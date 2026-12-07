@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:stellar_cobblestone"
-  },
+  "ingredient": "aerialhell:stellar_cobblestone",
   "result": {
     "id": "aerialhell:mossy_stellar_cobblestone",
     "count": 1

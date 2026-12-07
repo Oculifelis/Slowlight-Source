@@ -2,7 +2,7 @@
   "parent": "minecraft:block/block",
   "render_type": "minecraft:translucent",
   "textures": {
-    "s": "minecraft:item/clock_00",
+    "s": "slowlight:block/display/clock_00",
     "particle": "minecraft:block/polished_deepslate"
   },
   "elements": [

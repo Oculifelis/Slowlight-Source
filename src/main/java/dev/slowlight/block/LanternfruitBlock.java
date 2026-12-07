@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightBlocks;
 import dev.slowlight.SlowlightItems;
 import net.minecraft.core.BlockPos;
@@ -18,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BonemealSource;
 import net.minecraft.world.level.block.BonemealableBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -35,7 +35,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * leaves hangs there as a new one.
  */
 public class LanternfruitBlock extends Block implements BonemealableBlock {
-    public static final MapCodec<LanternfruitBlock> CODEC = simpleCodec(LanternfruitBlock::new);
     public static final IntegerProperty AGE = BlockStateProperties.AGE_3;
     public static final int MAX_AGE = 3;
     public static final int GLOW = 7;
@@ -53,10 +52,6 @@ public class LanternfruitBlock extends Block implements BonemealableBlock {
         registerDefaultState(stateDefinition.any().setValue(AGE, 0));
     }
 
-    @Override
-    protected MapCodec<? extends Block> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -74,11 +69,12 @@ public class LanternfruitBlock extends Block implements BonemealableBlock {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbor, LevelAccessor level,
-                                     BlockPos pos, BlockPos neighborPos) {
+    protected BlockState updateShape(BlockState state, LevelReader level, net.minecraft.world.level.ScheduledTickAccess ticks,
+                                     BlockPos pos, Direction direction, BlockPos neighborPos, BlockState neighbor,
+                                     RandomSource random) {
         return direction == Direction.UP && !canSurvive(state, level, pos)
                 ? net.minecraft.world.level.block.Blocks.AIR.defaultBlockState()
-                : super.updateShape(state, direction, neighbor, level, pos, neighborPos);
+                : super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
     }
 
     @Override
@@ -98,34 +94,34 @@ public class LanternfruitBlock extends Block implements BonemealableBlock {
         if (state.getValue(AGE) < MAX_AGE) {
             return InteractionResult.PASS;
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             popResource(level, pos, new ItemStack(SlowlightItems.LANTERNFRUIT.get()));
             level.playSound(null, pos, SoundEvents.CAVE_VINES_PICK_BERRIES, SoundSource.BLOCKS, 1.0F,
-                    0.8F + level.random.nextFloat() * 0.4F);
+                    0.8F + level.getRandom().nextFloat() * 0.4F);
             BlockState picked = state.setValue(AGE, 0);
             level.setBlock(pos, picked, 2);
             level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(player, picked));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+    protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
         return new ItemStack(SlowlightItems.LANTERNFRUIT.get());
     }
 
     @Override
-    public boolean isValidBonemealTarget(LevelReader level, BlockPos pos, BlockState state) {
+    public boolean isValidBonemealTarget(LevelReader level, BlockPos pos, BlockState state, BonemealSource source) {
         return state.getValue(AGE) < MAX_AGE;
     }
 
     @Override
-    public boolean isBonemealSuccess(Level level, RandomSource random, BlockPos pos, BlockState state) {
+    public boolean isBonemealSuccess(Level level, RandomSource random, BlockPos pos, BlockState state, BonemealSource source) {
         return true;
     }
 
     @Override
-    public void performBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state) {
+    public void performBonemeal(ServerLevel level, RandomSource random, BlockPos pos, BlockState state, BonemealSource source) {
         level.setBlock(pos, state.setValue(AGE, state.getValue(AGE) + 1), 2);
     }
 
@@ -134,7 +130,7 @@ public class LanternfruitBlock extends Block implements BonemealableBlock {
         if (state.getValue(AGE) < MAX_AGE) {
             return;
         }
-        if (random.nextInt(60) == 0 && level.isNight()) {
+        if (random.nextInt(60) == 0 && level.isDarkOutside()) {
             // Ripe fruit glows enough after dark to draw a moth.
             level.addParticle(dev.slowlight.SlowlightNights.MOTH.get(), pos.getX() + 0.5D, pos.getY() + 0.4D,
                     pos.getZ() + 0.5D, 0.0D, 0.0D, 0.0D);

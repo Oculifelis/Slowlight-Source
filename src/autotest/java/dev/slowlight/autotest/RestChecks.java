@@ -20,16 +20,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -139,12 +139,14 @@ public final class RestChecks {
             // (pulse 4 ticks, tumble 12) then always finishes well before t=75, whatever time the world started at.
             long left = 20L - level.getGameTime() % 20L;
             tag.putLong("StartedAt", level.getGameTime() - AgeingRecipe.TICKS_PER_DAY + left);
-            glass.loadWithComponents(tag, level.registryAccess());
+            glass.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
+                    net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), tag));
             glassShiftedAt = level.getGameTime();
             KeepsakeUrnBlockEntity urn = (KeepsakeUrnBlockEntity) level.getBlockEntity(URN);
             CompoundTag u = urn.saveWithoutMetadata(level.registryAccess());
             u.putLong("OpensAt", level.getGameTime() + 20);
-            urn.loadWithComponents(u, level.registryAccess());
+            urn.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(
+                    net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), u));
         } else if (t == 60) {
             sundialTicked(level);
         } else if (t == 75) {
@@ -181,31 +183,31 @@ public final class RestChecks {
 
     private static void registryChecks(MinecraftServer server, ServerLevel level) {
         for (String id : List.of("sandglass", "keepsake_urn", "ember_kiln", "sundial")) {
-            ResourceLocation rl = ResourceLocation.fromNamespaceAndPath("slowlight", id);
+            Identifier rl = Identifier.fromNamespaceAndPath("slowlight", id);
             check("rest.block." + id, BuiltInRegistries.BLOCK.containsKey(rl) && BuiltInRegistries.ITEM.containsKey(rl)
                     && (id.equals("sundial") || BuiltInRegistries.BLOCK_ENTITY_TYPE.containsKey(rl)),
                     id.equals("sundial") ? "block and item " + rl + " (no block entity)" : "block, item and block entity " + rl);
-            check("rest.recipe." + id, server.getRecipeManager().byKey(rl).isPresent(), "crafting recipe " + rl);
+            check("rest.recipe." + id, Autotime.recipe(server, rl).isPresent(), "crafting recipe " + rl);
             check("rest.loot." + id, server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE,
-                    ResourceLocation.fromNamespaceAndPath("slowlight", "blocks/" + id))) != net.minecraft.world.level.storage.loot.LootTable.EMPTY,
+                    Identifier.fromNamespaceAndPath("slowlight", "blocks/" + id))) != net.minecraft.world.level.storage.loot.LootTable.EMPTY,
                     "loot table blocks/" + id);
-            check("rest.mineable." + id, BuiltInRegistries.BLOCK.get(rl).defaultBlockState()
+            check("rest.mineable." + id, BuiltInRegistries.BLOCK.getValue(rl).defaultBlockState()
                     .is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE), id + " is pickaxe-mineable");
         }
-        check("rest.still_shard.item", BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse("slowlight:still_shard")),
+        check("rest.still_shard.item", BuiltInRegistries.ITEM.containsKey(Identifier.parse("slowlight:still_shard")),
                 "item slowlight:still_shard");
-        check("rest.still_shard.trim_material", server.registryAccess().registryOrThrow(Registries.TRIM_MATERIAL)
-                        .containsKey(ResourceLocation.parse("slowlight:still"))
+        check("rest.still_shard.trim_material", server.registryAccess().lookupOrThrow(Registries.TRIM_MATERIAL)
+                        .containsKey(Identifier.parse("slowlight:still"))
                         && new ItemStack(SlowlightItems.STILL_SHARD.get()).is(net.minecraft.tags.ItemTags.TRIM_MATERIALS),
                 "trim material slowlight:still, shard in #trim_materials");
-        Optional<RecipeHolder<?>> still = server.getRecipeManager().byKey(ResourceLocation.parse("slowlight:ageing/still_shard"));
+        Optional<RecipeHolder<?>> still = Autotime.recipe(server, Identifier.parse("slowlight:ageing/still_shard"));
         boolean voidSky = still.isPresent() && still.get().value() instanceof AgeingRecipe r
                 && r.condition().sky() == AgeingCondition.Sky.VOID
-                && r.condition().dimension().map(d -> d.equals(Level.END.location())).orElse(false);
+                && r.condition().dimension().map(d -> d.equals(Level.END.identifier())).orElse(false);
         check("rest.still_shard.recipe_end_void", voidSky, "ageing/still_shard wants void sky in the End: " + still.map(h -> h.value().toString()).orElse("missing"));
         int advs = 0;
         for (String a : List.of("sandglass_week", "keepsake", "ember_kiln", "still_shard")) {
-            if (server.getAdvancements().get(ResourceLocation.fromNamespaceAndPath("slowlight", a)) != null) {
+            if (server.getAdvancements().get(Identifier.fromNamespaceAndPath("slowlight", a)) != null) {
                 advs++;
             }
         }
@@ -213,7 +215,7 @@ public final class RestChecks {
         // SL50: every crafting recipe has a recipe-book unlock (guide_book only with Patchouli).
         long unlocks = server.getAdvancements().getAllAdvancements().stream()
                 .filter(x -> x.id().getNamespace().equals("slowlight") && x.id().getPath().startsWith("recipes/")).count();
-        var kilnUnlock = server.getAdvancements().get(ResourceLocation.parse("slowlight:recipes/building/patient_kiln"));
+        var kilnUnlock = server.getAdvancements().get(Identifier.parse("slowlight:recipes/building/patient_kiln"));
         check("rest.recipe_unlocks", unlocks == (net.neoforged.fml.ModList.get().isLoaded("patchouli") ? 362 : 361) && kilnUnlock != null,
                 unlocks + " recipe unlock advancements (guide book one needs Patchouli), patient_kiln unlock " + (kilnUnlock != null));
     }
@@ -237,7 +239,7 @@ public final class RestChecks {
         // A restart reloads the block entity from its save; days left hang on game time, which the world keeps.
         net.minecraft.nbt.CompoundTag glassSaved = glass.saveWithoutMetadata(level.registryAccess());
         SandglassBlockEntity glassBack = new SandglassBlockEntity(GLASS, level.getBlockState(GLASS));
-        glassBack.loadWithComponents(glassSaved, level.registryAccess());
+        glassBack.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), glassSaved));
         check("sandglass.survives_restart", glassBack.saveWithoutMetadata(level.registryAccess()).equals(glassSaved) && glassBack.days() == 1,
                 "saved " + glassSaved);
     }
@@ -275,7 +277,7 @@ public final class RestChecks {
         // A restart reloads the block entity from its save; days left hang on game time, which the world keeps.
         net.minecraft.nbt.CompoundTag urnSaved = urn.saveWithoutMetadata(level.registryAccess());
         KeepsakeUrnBlockEntity urnBack = new KeepsakeUrnBlockEntity(URN, level.getBlockState(URN));
-        urnBack.loadWithComponents(urnSaved, level.registryAccess());
+        urnBack.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), urnSaved));
         check("urn.survives_restart", urnBack.saveWithoutMetadata(level.registryAccess()).equals(urnSaved) && urnBack.sealed() && urnBack.planned() == 10 && urnBack.getItem(0).getCount() == 3,
                 "saved " + urnSaved);
 
@@ -293,7 +295,7 @@ public final class RestChecks {
                 && urn.getItem(0).is(Items.DIAMOND), "sealed=" + urn.sealed() + ", slot 0 " + urn.getItem(0));
         click(level, player, URN, ItemStack.EMPTY, false);
         boolean menu = player.containerMenu instanceof net.minecraft.world.inventory.DispenserMenu;
-        var adv = level.getServer().getAdvancements().get(ResourceLocation.parse("slowlight:keepsake"));
+        var adv = level.getServer().getAdvancements().get(Identifier.parse("slowlight:keepsake"));
         boolean got = adv != null && player.getAdvancements().getOrStartProgress(adv).isDone();
         check("urn.opens_after_seal", menu && got, "menu=" + menu + ", keepsake advancement=" + got);
         player.closeContainer();
@@ -330,7 +332,7 @@ public final class RestChecks {
         check("ember_kiln.waits_for_heat", kiln.working().is(Items.HONEY_BOTTLE) && !level.getBlockState(EMBER).getValue(PatientKilnBlock.WORKING)
                         && kiln.status().getString().contains("Nether"),
                 "overworld: holds " + kiln.working() + ", lit=" + level.getBlockState(EMBER).getValue(PatientKilnBlock.WORKING) + ", says " + kiln.status().getString());
-        check("ember_kiln.hot_in_nether", nether != null && EmberKilnBlockEntity.hotEnough(nether) && !EmberKilnBlockEntity.hotEnough(level),
+        check("ember_kiln.hot_in_nether", nether != null && EmberKilnBlockEntity.hotEnough(nether, BlockPos.ZERO) && !EmberKilnBlockEntity.hotEnough(level, BlockPos.ZERO),
                 "ultrawarm nether only");
         check("ember_kiln.is_kiln_catalyst_be", level.getBlockEntity(EMBER).getType() == SlowlightBlockEntities.EMBER_KILN.get(),
                 "block entity type " + BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(level.getBlockEntity(EMBER).getType()));
@@ -343,7 +345,7 @@ public final class RestChecks {
         boolean there = end != null && voidSky.holds(end, new BlockPos(1000, 100, 1000));
         check("condition.void_sky_only_in_end", !here && there, "overworld open sky=" + here + ", End void at y 100=" + there);
         for (String id : new String[] {"still_shard", "crying_obsidian", "popped_chorus_fruit"}) {
-            var recipe = server.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("slowlight", "ageing/" + id));
+            var recipe = Autotime.recipe(server, Identifier.fromNamespaceAndPath("slowlight", "ageing/" + id));
             boolean voids = recipe.isPresent() && recipe.get().value() instanceof AgeingRecipe r
                     && r.condition().sky() == AgeingCondition.Sky.VOID;
             check("condition.void_sky." + id, voids, "recipe slowlight:ageing/" + id + " wants the End's empty sky");
@@ -358,26 +360,19 @@ public final class RestChecks {
         check("touches.saplings_tag", new ItemStack(SlowlightItems.GLOAMWOOD_SAPLING.get()).is(net.minecraft.tags.ItemTags.SAPLINGS),
                 "gloamwood seedling in #minecraft:saplings");
 
-        // the wandering trader: every listing he can roll, generic (1) and rare (2), made into offers
-        var trader = EntityType.WANDERING_TRADER.create(level);
-        java.util.Set<Item> sold = new java.util.HashSet<>();
-        if (trader != null) {
-            for (int tier : new int[] {1, 2}) {
-                var listings = net.minecraft.world.entity.npc.VillagerTrades.WANDERING_TRADER_TRADES.get(tier);
-                for (var listing : listings) {
-                    var offer = listing.getOffer(trader, level.random);
-                    if (offer != null) {
-                        sold.add(offer.getResult().getItem());
-                    }
-                }
-            }
-            trader.discard();
+        // the wandering trader: trades are data now, picked from vanilla's wandering_trader villager_trade tags;
+        // ours must be in the common (seeds, seedling) and uncommon (sherd, shard) ones
+        var trades = server.registryAccess().lookupOrThrow(Registries.VILLAGER_TRADE);
+        java.util.Set<String> sold = new java.util.HashSet<>();
+        for (String tag : List.of("common", "uncommon")) {
+            trades.get(TagKey.create(Registries.VILLAGER_TRADE, Identifier.parse("minecraft:wandering_trader/" + tag)))
+                    .ifPresent(set -> set.forEach(h -> h.unwrapKey().ifPresent(k -> sold.add(tag + ":" + k.identifier().getPath()))));
         }
-        check("touches.wanderer_trades", sold.contains(SlowlightItems.DUSKBLOOM_SEEDS.get())
-                        && sold.contains(SlowlightItems.GLOAMWOOD_SAPLING.get())
-                        && sold.contains(SlowlightItems.PATIENCE_POTTERY_SHERD.get())
-                        && sold.contains(SlowlightItems.SLOWLIGHT_SHARD.get()),
-                "wanderer sells seeds/seedling/sherd/shard among " + sold.size() + " items");
+        check("touches.wanderer_trades", sold.contains("common:wandering_trader/emerald_duskbloom_seeds")
+                        && sold.contains("common:wandering_trader/emerald_gloamwood_sapling")
+                        && sold.contains("uncommon:wandering_trader/emerald_patience_pottery_sherd")
+                        && sold.contains("uncommon:wandering_trader/emerald_slowlight_shard"),
+                "wanderer trade tags hold seeds/seedling/sherd/shard among " + sold.size() + " trades");
 
         // five ageing recipes, each with its result and, where it has one, its condition
         Object[][] want = {{"fermented_spider_eye", Items.FERMENTED_SPIDER_EYE, 1, AgeingCondition.Sky.ANY},
@@ -386,29 +381,29 @@ public final class RestChecks {
                 {"paper", Items.PAPER, 1, AgeingCondition.Sky.OPEN},
                 {"dead_bush", Items.DEAD_BUSH, 1, AgeingCondition.Sky.COVERED}};
         for (Object[] w : want) {
-            var r = server.getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath("slowlight", "ageing/" + w[0]));
+            var r = Autotime.recipe(server, Identifier.fromNamespaceAndPath("slowlight", "ageing/" + w[0]));
             boolean ok = r.isPresent() && r.get().value() instanceof AgeingRecipe a && a.result().is((Item) w[1])
                     && a.result().getCount() == (int) w[2] && a.condition().sky() == w[3];
             check("touches.recipe." + w[0], ok, "slowlight:ageing/" + w[0] + " -> " + w[2] + " " + w[1] + ", sky " + w[3]);
         }
-        check("touches.sundial_recipe", server.getRecipeManager().byKey(ResourceLocation.parse("slowlight:sundial")).isPresent(),
+        check("touches.sundial_recipe", Autotime.recipe(server, Identifier.parse("slowlight:sundial")).isPresent(),
                 "crafting recipe slowlight:sundial");
 
         // the Sundial's reading over a day, under open sky and then roofed over
         level.setBlock(SUNDIAL.above(), Blocks.AIR.defaultBlockState(), 3);
         level.setBlock(SUNDIAL, SlowlightBlocks.SUNDIAL.get().defaultBlockState(), 3);
-        long was = level.getDayTime();
-        level.setDayTime(6000L);
+        long was = level.getDefaultClockTime();
+        Autotime.set(level, 6000L);
         int noon = SundialBlock.reading(level, SUNDIAL);
-        level.setDayTime(2000L);
+        Autotime.set(level, 2000L);
         int morning = SundialBlock.reading(level, SUNDIAL);
-        level.setDayTime(18000L);
+        Autotime.set(level, 18000L);
         int night = SundialBlock.reading(level, SUNDIAL);
-        level.setDayTime(6000L);
+        Autotime.set(level, 6000L);
         level.setBlock(SUNDIAL.above(2), Blocks.STONE.defaultBlockState(), 3);
         int roofed = SundialBlock.reading(level, SUNDIAL);
         level.setBlock(SUNDIAL.above(2), Blocks.AIR.defaultBlockState(), 3);
-        level.setDayTime(was);
+        Autotime.set(level, was);
         check("sundial.reads_the_sun", noon == 15 && morning > 0 && morning < 15 && night == 0 && roofed == 0,
                 "noon " + noon + ", morning " + morning + ", midnight " + night + ", roofed noon " + roofed);
         ServerLevel nether = server.getLevel(Level.NETHER);
@@ -420,7 +415,7 @@ public final class RestChecks {
     private static void sundialTicked(ServerLevel level) {
         BlockState state = level.getBlockState(SUNDIAL);
         int expect = SundialBlock.reading(level, SUNDIAL);
-        int got = state.is(SlowlightBlocks.SUNDIAL.get()) ? state.getAnalogOutputSignal(level, SUNDIAL) : -1;
+        int got = state.is(SlowlightBlocks.SUNDIAL.get()) ? state.getAnalogOutputSignal(level, SUNDIAL, Direction.NORTH) : -1;
         check("sundial.comparator_follows", got == expect, "comparator " + got + ", reading " + expect);
     }
 
@@ -431,13 +426,13 @@ public final class RestChecks {
         check("potter.kiln_is_workstation", poi.isPresent() && poi.get().is(SlowlightVillagers.POTTER_POI)
                         && poi.get().is(net.minecraft.tags.PoiTypeTags.ACQUIRABLE_JOB_SITE),
                 "kiln poi " + poi.map(h -> h.unwrapKey().map(Object::toString).orElse("?")).orElse("none"));
-        Villager v = EntityType.VILLAGER.create(level);
+        Villager v = EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         if (v == null) {
             check("potter.trades", false, "could not make a villager");
             return;
         }
-        v.moveTo(Vec3.atBottomCenterOf(VILLAGER));
-        v.setVillagerData(v.getVillagerData().setProfession(SlowlightVillagers.POTTER.get()).setLevel(1));
+        v.snapTo(Vec3.atBottomCenterOf(VILLAGER));
+        v.setVillagerData(v.getVillagerData().withProfession(SlowlightVillagers.POTTER).withLevel(1));
         level.addFreshEntity(v);
         int offers = v.getOffers().size();
         boolean clay = v.getOffers().stream().anyMatch(o -> o.getBaseCostA().is(Items.CLAY_BALL) && o.getResult().is(Items.EMERALD));
@@ -449,28 +444,28 @@ public final class RestChecks {
     // ---- old kiln ruin ------------------------------------------------------------------------------------------
 
     private static void ruinCheck(MinecraftServer server, ServerLevel level) {
-        ResourceLocation id = ResourceLocation.parse("slowlight:kiln_ruin");
-        check("ruin.structure_registered", server.registryAccess().registryOrThrow(Registries.STRUCTURE).containsKey(id)
-                && server.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).containsKey(id), "structure + structure set " + id);
-        var plains = server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
-        check("ruin.biomes", plains.is(TagKey.create(Registries.BIOME, ResourceLocation.parse("slowlight:has_structure/kiln_ruin"))),
+        Identifier id = Identifier.parse("slowlight:kiln_ruin");
+        check("ruin.structure_registered", server.registryAccess().lookupOrThrow(Registries.STRUCTURE).containsKey(id)
+                && server.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET).containsKey(id), "structure + structure set " + id);
+        var plains = server.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
+        check("ruin.biomes", plains.is(TagKey.create(Registries.BIOME, Identifier.parse("slowlight:has_structure/kiln_ruin"))),
                 "plains in #slowlight:has_structure/kiln_ruin");
-        Optional<StructureTemplate> template = level.getStructureManager().get(id);
+        Optional<StructureTemplate> template = level.getStructureTemplateManager().get(id);
         if (template.isEmpty()) {
             check("ruin.template_places", false, "no template " + id);
             return;
         }
         level.setBlock(RUIN.offset(5, 1, 4), Blocks.AIR.defaultBlockState(), 3);
-        template.get().placeInWorld(level, RUIN, RUIN, new StructurePlaceSettings(), level.random, 2);
+        template.get().placeInWorld(level, RUIN, RUIN, new StructurePlaceSettings(), level.getRandom(), 2);
         BlockPos kilnAt = RUIN.offset(5, 1, 4);
         boolean ready = level.getBlockEntity(kilnAt) instanceof PatientKilnBlockEntity k && k.finished().is(SlowlightItems.MEAD.get())
                 && k.working().isEmpty();
         boolean gravel = level.getBlockEntity(RUIN.offset(8, 0, 2)) instanceof net.minecraft.world.level.block.entity.BrushableBlockEntity b
-                && b.saveWithoutMetadata(level.registryAccess()).getString("LootTable").equals("slowlight:archaeology/kiln_gravel");
+                && b.saveWithoutMetadata(level.registryAccess()).getStringOr("LootTable", "").equals("slowlight:archaeology/kiln_gravel");
         boolean pot = level.getBlockEntity(RUIN.offset(3, 1, 6)) instanceof net.minecraft.world.level.block.entity.DecoratedPotBlockEntity p
-                && p.getDecorations().front().equals(Optional.of(SlowlightItems.PATIENCE_POTTERY_SHERD.get()))
+                && p.getDecorations().front().map(t -> t.item().value() == SlowlightItems.PATIENCE_POTTERY_SHERD.get()).orElse(false)
                 || level.getBlockEntity(RUIN.offset(3, 1, 6)) instanceof net.minecraft.world.level.block.entity.DecoratedPotBlockEntity p2
-                && p2.getDecorations().ordered().contains(SlowlightItems.PATIENCE_POTTERY_SHERD.get());
+                && java.util.stream.Stream.of(p2.getDecorations().back(), p2.getDecorations().left(), p2.getDecorations().right(), p2.getDecorations().front()).anyMatch(o -> o.map(t -> t.item().value() == SlowlightItems.PATIENCE_POTTERY_SHERD.get()).orElse(false));
         check("ruin.template_places", ready && gravel && pot, "kiln ready with mead=" + ready + ", dig-site gravel=" + gravel
                 + ", pot with Patience sherd=" + pot);
     }

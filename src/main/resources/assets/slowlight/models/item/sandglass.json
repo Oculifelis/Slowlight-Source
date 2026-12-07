@@ -1,22 +1,3 @@
 {
-  "parent": "slowlight:block/sandglass_item",
-  "display": {
-    "gui": {
-      "rotation": [
-        20,
-        225,
-        0
-      ],
-      "translation": [
-        0,
-        0,
-        0
-      ],
-      "scale": [
-        0.78,
-        0.78,
-        0.78
-      ]
-    }
-  }
+  "parent": "slowlight:block/sandglass_item"
 }

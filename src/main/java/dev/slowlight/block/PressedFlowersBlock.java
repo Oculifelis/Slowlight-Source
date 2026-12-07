@@ -1,16 +1,18 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightCrafts;
 import java.util.ArrayList;
 import java.util.List;
-import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -21,15 +23,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Pressed Flowers laid down, the way Pink Petals are: up to four on the ground, one in each quarter of the block, or up
@@ -37,10 +38,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * card (dev.slowlight.client.PressedFlowersRenderer). Placed by the Pressed Flower item (PressedFlowerItem#useOn).
  */
 public class PressedFlowersBlock extends BaseEntityBlock {
-    public static final MapCodec<PressedFlowersBlock> CODEC = simpleCodec(PressedFlowersBlock::new);
     public static final int MAX = 4;
     /** On the ground, which way the first one points (the rest go round, like petals); on a wall, the way it faces. */
-    public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
+    public static final EnumProperty<Direction> FACING = HorizontalDirectionalBlock.FACING;
     /** FLOOR or WALL. */
     public static final EnumProperty<AttachFace> FACE = BlockStateProperties.ATTACH_FACE;
     public static final IntegerProperty FLOWERS = IntegerProperty.create("flowers", 1, MAX);
@@ -60,11 +60,6 @@ public class PressedFlowersBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
-
-    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, FACE, FLOWERS, LIGHT);
     }
@@ -81,9 +76,10 @@ public class PressedFlowersBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction dir, BlockState neighbor, LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos, Direction dir,
+                                     BlockPos neighborPos, BlockState neighbor, RandomSource random) {
         return neighborPos.equals(support(state, pos)) && !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState()
-                : super.updateShape(state, dir, neighbor, level, pos, neighborPos);
+                : super.updateShape(state, level, ticks, pos, dir, neighborPos, neighbor, random);
     }
 
     @Override
@@ -126,14 +122,14 @@ public class PressedFlowersBlock extends BaseEntityBlock {
     }
 
     @Override
-    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+    protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) {
         if (level.getBlockEntity(pos) instanceof PressedFlowersBlockEntity be && !be.flowers().isEmpty()) {
             return SlowlightCrafts.pressed(be.flowers().get(0));
         }
         return new ItemStack(SlowlightCrafts.PRESSED_FLOWER.get());
     }
 
-    private static final java.util.Map<Item, Integer> GLOW = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Item, Integer> GLOW = new ConcurrentHashMap<>();
 
     /** The light a flower's own block gives at its brightest (0 for a flower with no block): any state, as glow lichen
      * only glows once it is stuck to something. */

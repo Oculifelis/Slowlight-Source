@@ -7,6 +7,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.transfer.RangedResourceHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -20,9 +28,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemStackHandler;
-import net.neoforged.neoforge.items.wrapper.RangedWrapper;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -41,12 +46,12 @@ public class PatientKilnBlockEntity extends BlockEntity {
     public static final int OUTPUT = 1;
     private static final int INPUT_LIMIT = 16;
 
-    protected final ItemStackHandler items;
+    protected final KilnItems items;
     /** Output slots run from {@link #OUTPUT} up to, not including, this. */
     private final int outputEnd;
 
-    private @Nullable IItemHandler topView;
-    private @Nullable IItemHandler bottomView;
+    private @Nullable ResourceHandler<ItemResource> topView;
+    private @Nullable ResourceHandler<ItemResource> bottomView;
 
     /**
      * The recipe for what is currently in the input slot. Looking this up means a scan of every
@@ -78,32 +83,77 @@ public class PatientKilnBlockEntity extends BlockEntity {
     protected PatientKilnBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int outputSlots) {
         super(type, pos, state);
         outputEnd = OUTPUT + outputSlots;
-        items = new ItemStackHandler(outputEnd) {
-            @Override
-            protected void onContentsChanged(int slot) {
-                if (slot == INPUT) {
-                    cached = null;
-                    if (level != null) {
-                        lastInputChange = level.getGameTime();
-                    }
-                }
-                setChanged();
-                if (level != null && !level.isClientSide) {
-                    level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
-                }
-            }
+        items = new KilnItems(outputEnd);
+    }
 
-            @Override
-            public boolean isItemValid(int slot, ItemStack stack) {
-                // Only things the kiln knows what to do with, so a hopper cannot fill it with junk.
-                return slot == INPUT && accepts(stack);
-            }
+    /**
+     * The kiln's slots. NeoForge's item handlers became transactional resource handlers; this keeps the old
+     * slot-by-slot rules (input only for things the kiln can age, up to its limit; output only taken) and adds the
+     * direct get/put/take the kiln itself uses.
+     */
+    protected class KilnItems extends ItemStacksResourceHandler {
+        KilnItems(int size) {
+            super(size);
+        }
 
-            @Override
-            protected int getStackLimit(int slot, ItemStack stack) {
-                return slot == INPUT ? Math.min(inputLimit(stack), stack.getMaxStackSize()) : stack.getMaxStackSize();
+        @Override
+        protected void onContentsChanged(int slot, ItemStack previous) {
+            if (slot == INPUT) {
+                cached = null;
+                if (level != null) {
+                    lastInputChange = level.getGameTime();
+                }
             }
-        };
+            setChanged();
+            if (level != null && !level.isClientSide()) {
+                level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
+            }
+        }
+
+        @Override
+        public boolean isValid(int slot, ItemResource resource) {
+            // Only things the kiln knows what to do with, so a hopper cannot fill it with junk.
+            return slot == INPUT && accepts(resource.toStack(1));
+        }
+
+        @Override
+        protected int getCapacity(int slot, ItemResource resource) {
+            ItemStack stack = resource.toStack(1);
+            return slot == INPUT ? Math.min(inputLimit(stack), stack.getMaxStackSize()) : stack.getMaxStackSize();
+        }
+
+        /** The live stack in a slot; changing it in place does not tell anyone, as with the old handler. */
+        public ItemStack getStackInSlot(int slot) {
+            return stacks.get(slot);
+        }
+
+        public void setStackInSlot(int slot, ItemStack stack) {
+            ItemStack previous = stacks.set(slot, stack);
+            onContentsChanged(slot, previous);
+        }
+
+        public int getSlots() {
+            return size();
+        }
+
+        /** Insert into one slot by the slot's rules; returns what did not fit. */
+        public ItemStack insertItem(int slot, ItemStack stack) {
+            return ItemUtil.insertItemReturnRemaining(this, slot, stack, false, null);
+        }
+
+        /** Take up to {@code max} from a slot, ignoring the insert rules. */
+        public ItemStack extractItem(int slot, int max) {
+            ItemStack in = stacks.get(slot);
+            if (in.isEmpty()) {
+                return ItemStack.EMPTY;
+            }
+            ItemStack copy = in.copy();
+            try (Transaction tx = Transaction.openRoot()) {
+                int got = extract(slot, ItemResource.of(copy), max, tx);
+                tx.commit();
+                return got <= 0 ? ItemStack.EMPTY : copy.copyWithCount(got);
+            }
+        }
     }
 
     // ---- what kind of kiln --------------------------------------------------------------------
@@ -123,7 +173,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
      * changes nothing, when there is nowhere to put the result; the batch then keeps until there is.
      */
     protected boolean finish(Level level, AgeingRecipe recipe, ItemStack input) {
-        ItemStack result = recipe.assemble(new SingleRecipeInput(input), level.registryAccess());
+        ItemStack result = recipe.assemble(new SingleRecipeInput(input));
         ItemStack existing = items.getStackInSlot(OUTPUT);
         if (existing.isEmpty()) {
             items.setStackInSlot(OUTPUT, result);
@@ -134,7 +184,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
         } else {
             return false;
         }
-        ItemStack remainder = input.getCraftingRemainingItem();
+        ItemStack remainder = input.getCraftingRemainder() == null ? ItemStack.EMPTY : input.getCraftingRemainder().create();
         input.shrink(1);
         giveBack(level, remainder);
         return true;
@@ -170,8 +220,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
             return Optional.empty();
         }
         // A recipe made for this dimension comes before the everywhere one for the same item.
-        List<RecipeHolder<AgeingRecipe>> found = level.getRecipeManager()
-                .getRecipesFor(SlowlightRecipes.AGEING_TYPE.get(), new SingleRecipeInput(stack), level);
+        List<RecipeHolder<AgeingRecipe>> found = SlowlightRecipes.matching(level, new SingleRecipeInput(stack));
         return found.stream().filter(h -> h.value().condition().dimension().isPresent()).findFirst()
                 .or(() -> found.stream().findFirst());
     }
@@ -198,10 +247,10 @@ public class PatientKilnBlockEntity extends BlockEntity {
     // ---- outside world -------------------------------------------------------------------------
 
     /** Input from any side but the bottom; finished work only out of the bottom. */
-    public IItemHandler getItemHandler(@Nullable Direction side) {
+    public ResourceHandler<ItemResource> getItemHandler(@Nullable Direction side) {
         if (side == Direction.DOWN) {
             if (bottomView == null) {
-                bottomView = new RangedWrapper(items, OUTPUT, outputEnd);
+                bottomView = RangedResourceHandler.of(items, OUTPUT, outputEnd);
             }
             return bottomView;
         }
@@ -209,7 +258,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
             return items;
         }
         if (topView == null) {
-            topView = new RangedWrapper(items, INPUT, INPUT + 1);
+            topView = RangedResourceHandler.of(items, INPUT, INPUT + 1);
         }
         return topView;
     }
@@ -224,7 +273,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
 
     /** Hand the kiln part of a stack. Returns what is left. */
     public ItemStack offer(ItemStack stack) {
-        return items.insertItem(INPUT, stack, false);
+        return items.insertItem(INPUT, stack);
     }
 
     /** What is in the kiln now, for anything that wants to report on it. Never modify this. */
@@ -245,7 +294,7 @@ public class PatientKilnBlockEntity extends BlockEntity {
     /** Take a stack of the finished work, leaving any batch still ageing alone. */
     public ItemStack takeFinished() {
         for (int slot = OUTPUT; slot < outputEnd; slot++) {
-            ItemStack out = items.extractItem(slot, 64, false);
+            ItemStack out = items.extractItem(slot, 64);
             if (!out.isEmpty()) {
                 return out;
             }
@@ -287,13 +336,21 @@ public class PatientKilnBlockEntity extends BlockEntity {
         if (!out.isEmpty()) {
             return out;
         }
-        ItemStack back = items.extractItem(INPUT, 64, false);
+        ItemStack back = items.extractItem(INPUT, 64);
         if (!back.isEmpty()) {
             startedAt = -1L;
             needed = 0L;
             setChanged();
         }
         return back;
+    }
+
+    /** Breaking the kiln spills what is in it (this was the block's onRemove). */
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (level != null) {
+            dropContents(level, pos);
+        }
     }
 
     public void dropContents(Level level, BlockPos pos) {
@@ -437,27 +494,34 @@ public class PatientKilnBlockEntity extends BlockEntity {
     // ---- saving -------------------------------------------------------------------------------
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        tag.put("Items", items.serializeNBT(registries));
-        tag.putLong("StartedAt", startedAt);
-        tag.putLong("Needed", needed);
-        tag.putBoolean("Paused", !conditionHolds);
-        tag.putLong("UnclaimedTicks", unclaimedTicks);
-        tag.putInt("UnclaimedBatches", unclaimedBatches);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        items.serialize(output.child("Items"));
+        output.putLong("StartedAt", startedAt);
+        output.putLong("Needed", needed);
+        output.putBoolean("Paused", !conditionHolds);
+        output.putLong("UnclaimedTicks", unclaimedTicks);
+        output.putInt("UnclaimedBatches", unclaimedBatches);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        if (tag.contains("Items")) {
-            items.deserializeNBT(registries, tag.getCompound("Items"));
-        }
-        startedAt = tag.contains("StartedAt") ? tag.getLong("StartedAt") : -1L;
-        needed = tag.getLong("Needed");
-        conditionHolds = !tag.getBoolean("Paused");
-        unclaimedTicks = tag.getLong("UnclaimedTicks");
-        unclaimedBatches = tag.getInt("UnclaimedBatches");
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        input.child("Items").ifPresent(items::deserialize);
+        // Kilns saved by 1.21.1 (and the kiln_ruin structure) keep the old ItemStackHandler layout: {Size, Items: [{Slot, ...}]}.
+        input.child("Items").flatMap(c -> c.childrenList("Items")).ifPresent(list -> list.stream().forEach(e -> {
+            int slot = e.getIntOr("Slot", -1);
+            e.read(ItemStack.MAP_CODEC).ifPresent(stack -> {
+                if (slot >= 0 && slot < items.getSlots()) {
+                    items.setStackInSlot(slot, stack);
+                }
+            });
+        }));
+        startedAt = input.getLongOr("StartedAt", -1L);
+        needed = input.getLongOr("Needed", 0L);
+        conditionHolds = !input.getBooleanOr("Paused", false);
+        unclaimedTicks = input.getLongOr("UnclaimedTicks", 0L);
+        unclaimedBatches = input.getIntOr("UnclaimedBatches", 0);
     }
 
     @Override

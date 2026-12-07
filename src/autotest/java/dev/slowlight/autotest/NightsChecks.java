@@ -11,13 +11,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.Filterable;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.WrittenBookContent;
@@ -47,9 +48,9 @@ final class NightsChecks {
         var recipes = server.getRecipeManager();
         for (String id : List.of("ageing/cheese_wheel", "ageing/ice", "ageing/blue_ice", "ageing/experience_bottle",
                 "ageing/phantom_membrane", "ageing/skeleton_skull", "moondial", "letter_to_later")) {
-            check("nights.recipe." + id, recipes.byKey(ResourceLocation.fromNamespaceAndPath("slowlight", id)).isPresent(), id);
+            check("nights.recipe." + id, recipes.byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath("slowlight", id))).isPresent(), id);
         }
-        recipes.byKey(ResourceLocation.parse("slowlight:ageing/cider")).ifPresent(h -> check("nights.cider_cellar",
+        recipes.byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.parse("slowlight:ageing/cider"))).ifPresent(h -> check("nights.cider_cellar",
                 h.value() instanceof AgeingRecipe r && r.cellarDays() == 3, String.valueOf(h.value())));
 
         check("nights.stats", Stats.CUSTOM.contains(SlowlightNights.TIME_WAITED.get())
@@ -87,10 +88,10 @@ final class NightsChecks {
         ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
         book.set(DataComponents.WRITTEN_BOOK_CONTENT, new WrittenBookContent(Filterable.passThrough("To me"), "Oculifelis",
                 0, List.of(Filterable.passThrough(Component.literal("Hello again."))), true));
-        LetterRecipe recipe = new LetterRecipe(CraftingBookCategory.MISC);
+        LetterRecipe recipe = LetterRecipe.INSTANCE;
         CraftingInput grid = CraftingInput.of(2, 1, List.of(book, new ItemStack(Items.HONEYCOMB)));
         check("nights.letter.recipe", recipe.matches(grid, level), "book + honeycomb");
-        ItemStack letter = recipe.assemble(grid, level.registryAccess());
+        ItemStack letter = recipe.assemble(grid);
         check("nights.letter.content", letter.has(DataComponents.WRITTEN_BOOK_CONTENT), "the book's pages carried over");
 
         player.setItemInHand(InteractionHand.MAIN_HAND, letter);
@@ -98,11 +99,12 @@ final class NightsChecks {
         Seal seal = letter.get(SlowlightNights.SEAL.get());
         check("nights.letter.sealed", seal != null && seal.sealed() && seal.days() == 7, String.valueOf(seal));
         var early = letter.use(level, player, InteractionHand.MAIN_HAND);
-        check("nights.letter.not_yet", !early.getResult().consumesAction(), "refused before the day");
+        check("nights.letter.not_yet", !early.consumesAction(), "refused before the day");
 
         letter.set(SlowlightNights.SEAL.get(), new Seal(7, level.getGameTime() - 1L));
         int before = player.getStats().getValue(Stats.CUSTOM.get(SlowlightNights.LETTERS_OPENED.get()));
-        ItemStack out = letter.use(level, player, InteractionHand.MAIN_HAND).getObject();
+        ItemStack out = letter.use(level, player, InteractionHand.MAIN_HAND) instanceof InteractionResult.Success ok
+                && ok.heldItemTransformedTo() != null ? ok.heldItemTransformedTo() : ItemStack.EMPTY;
         check("nights.letter.opened", out.is(Items.WRITTEN_BOOK) && out.has(DataComponents.WRITTEN_BOOK_CONTENT),
                 String.valueOf(out));
         check("nights.letter.stat", player.getStats().getValue(Stats.CUSTOM.get(SlowlightNights.LETTERS_OPENED.get())) == before + 1,

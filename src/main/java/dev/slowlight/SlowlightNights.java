@@ -14,7 +14,7 @@ import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.StatFormatter;
 import net.minecraft.stats.Stats;
@@ -23,7 +23,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -39,34 +38,34 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * statistics that count how long a player has waited.
  */
 public final class SlowlightNights {
-    public static final DeferredRegister<ResourceLocation> STATS = DeferredRegister.create(Registries.CUSTOM_STAT, Slowlight.MOD_ID);
+    public static final DeferredRegister<Identifier> STATS = DeferredRegister.create(Registries.CUSTOM_STAT, Slowlight.MOD_ID);
     /** Ticks of ageing a player took the finished work of; shown as time. */
-    public static final DeferredHolder<ResourceLocation, ResourceLocation> TIME_WAITED = STATS.register("time_waited", id -> id);
-    public static final DeferredHolder<ResourceLocation, ResourceLocation> BATCHES_FINISHED = STATS.register("batches_finished", id -> id);
-    public static final DeferredHolder<ResourceLocation, ResourceLocation> URNS_OPENED = STATS.register("urns_opened", id -> id);
-    public static final DeferredHolder<ResourceLocation, ResourceLocation> LETTERS_OPENED = STATS.register("letters_opened", id -> id);
+    public static final DeferredHolder<Identifier, Identifier> TIME_WAITED = STATS.register("time_waited", id -> id);
+    public static final DeferredHolder<Identifier, Identifier> BATCHES_FINISHED = STATS.register("batches_finished", id -> id);
+    public static final DeferredHolder<Identifier, Identifier> URNS_OPENED = STATS.register("urns_opened", id -> id);
+    public static final DeferredHolder<Identifier, Identifier> LETTERS_OPENED = STATS.register("letters_opened", id -> id);
 
     /** A hundred days of waiting, in ticks. */
     public static final long HUNDRED_DAYS = 100L * dev.slowlight.recipe.AgeingRecipe.TICKS_PER_DAY;
-    private static final ResourceLocation HUNDRED_DAYS_ADV = ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "hundred_days");
+    private static final Identifier HUNDRED_DAYS_ADV = Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "hundred_days");
 
-    public static final DeferredBlock<Block> MOONDIAL = SlowlightBlocks.BLOCKS.register("moondial",
-            () -> new MoondialBlock(BlockBehaviour.Properties.of()
+    public static final DeferredBlock<Block> MOONDIAL = SlowlightBlocks.BLOCKS.registerBlock("moondial",
+            MoondialBlock::new, () -> BlockBehaviour.Properties.of()
                     .mapColor(MapColor.DEEPSLATE)
                     .strength(1.5F, 6.0F)
                     .sound(SoundType.DEEPSLATE)
                     .noOcclusion()
-                    .requiresCorrectToolForDrops()));
-    public static final DeferredItem<BlockItem> MOONDIAL_ITEM = SlowlightItems.ITEMS.registerSimpleBlockItem(MOONDIAL);
+                    .requiresCorrectToolForDrops());
+    public static final DeferredItem<BlockItem> MOONDIAL_ITEM = SlowlightItems.tipped(MOONDIAL);
 
-    public static final DeferredBlock<Block> CHEESE_WHEEL = SlowlightBlocks.BLOCKS.register("cheese_wheel",
-            () -> new CheeseWheelBlock(BlockBehaviour.Properties.of()
+    public static final DeferredBlock<Block> CHEESE_WHEEL = SlowlightBlocks.BLOCKS.registerBlock("cheese_wheel",
+            CheeseWheelBlock::new, () -> BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_YELLOW)
                     .strength(0.5F)
                     .sound(SoundType.WOOL)
-                    .pushReaction(PushReaction.DESTROY)));
-    public static final DeferredItem<BlockItem> CHEESE_WHEEL_ITEM = SlowlightItems.ITEMS.register("cheese_wheel",
-            () -> new BlockItem(CHEESE_WHEEL.get(), new Item.Properties().stacksTo(16)));
+                    .pushReaction(PushReaction.POPPED));
+    public static final DeferredItem<BlockItem> CHEESE_WHEEL_ITEM = SlowlightItems.ITEMS.registerItem("cheese_wheel",
+            p -> new BlockItem(CHEESE_WHEEL.get(), p), p -> p.stacksTo(16).useBlockDescriptionPrefix());
 
     /** How long a Letter to Later stays shut, and when it opens (-1 while it is still being written). */
     public record Seal(int days, long openAt) {
@@ -86,11 +85,11 @@ public final class SlowlightNights {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Seal>> SEAL =
             SlowlightCrafts.COMPONENTS.registerComponentType("seal", b -> b.persistent(Seal.CODEC).networkSynchronized(Seal.STREAM_CODEC));
 
-    public static final DeferredItem<LetterToLaterItem> LETTER_TO_LATER = SlowlightItems.ITEMS.register("letter_to_later",
-            () -> new LetterToLaterItem(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<LetterToLaterItem> LETTER_TO_LATER = SlowlightItems.ITEMS.registerItem("letter_to_later",
+            LetterToLaterItem::new, p -> p.stacksTo(1));
 
-    public static final DeferredHolder<RecipeSerializer<?>, SimpleCraftingRecipeSerializer<LetterRecipe>> LETTER_RECIPE =
-            SlowlightRecipes.RECIPE_SERIALIZERS.register("letter_to_later", () -> new SimpleCraftingRecipeSerializer<>(LetterRecipe::new));
+    public static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<LetterRecipe>> LETTER_RECIPE =
+            SlowlightRecipes.RECIPE_SERIALIZERS.register("letter_to_later", () -> LetterRecipe.SERIALIZER);
 
     /** Moths: they come to a lit Slowlight Lantern, and to ripe Lanternfruit, after dark. */
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> MOTH =
@@ -116,8 +115,8 @@ public final class SlowlightNights {
         }
     }
 
-    public static void award(ServerPlayer player, ResourceLocation id, String criterion) {
-        AdvancementHolder adv = player.server.getAdvancements().get(id);
+    public static void award(ServerPlayer player, Identifier id, String criterion) {
+        AdvancementHolder adv = player.level().getServer().getAdvancements().get(id);
         if (adv != null) {
             player.getAdvancements().award(adv, criterion);
         }

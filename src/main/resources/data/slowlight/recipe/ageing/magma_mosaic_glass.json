@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "minecraft:orange_stained_glass"
-  },
+  "ingredient": "minecraft:orange_stained_glass",
   "result": {
     "id": "slowlight:magma_mosaic_glass",
     "count": 1

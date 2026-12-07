@@ -8,51 +8,45 @@
         {
           "type": "minecraft:item",
           "name": "slowlight:starwick_candle",
-          "functions": [
+          "modifier": [
             {
-              "function": "minecraft:set_count",
+              "type": "minecraft:set_count",
               "add": false,
               "count": 2,
-              "conditions": [
-                {
-                  "condition": "minecraft:block_state_property",
-                  "block": "slowlight:starwick_candle",
-                  "properties": {
-                    "candles": "2"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "slowlight:starwick_candle",
+                "state": {
+                  "candles": "2"
                 }
-              ]
+              }
             },
             {
-              "function": "minecraft:set_count",
+              "type": "minecraft:set_count",
               "add": false,
               "count": 3,
-              "conditions": [
-                {
-                  "condition": "minecraft:block_state_property",
-                  "block": "slowlight:starwick_candle",
-                  "properties": {
-                    "candles": "3"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "slowlight:starwick_candle",
+                "state": {
+                  "candles": "3"
                 }
-              ]
+              }
             },
             {
-              "function": "minecraft:set_count",
+              "type": "minecraft:set_count",
               "add": false,
               "count": 4,
-              "conditions": [
-                {
-                  "condition": "minecraft:block_state_property",
-                  "block": "slowlight:starwick_candle",
-                  "properties": {
-                    "candles": "4"
-                  }
+              "condition": {
+                "type": "minecraft:match_block",
+                "blocks": "slowlight:starwick_candle",
+                "state": {
+                  "candles": "4"
                 }
-              ]
+              }
             },
             {
-              "function": "minecraft:explosion_decay"
+              "type": "minecraft:explosion_decay"
             }
           ]
         }

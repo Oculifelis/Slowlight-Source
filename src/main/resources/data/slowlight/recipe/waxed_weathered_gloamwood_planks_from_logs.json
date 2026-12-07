@@ -3,9 +3,7 @@
   "category": "building",
   "group": "planks",
   "ingredients": [
-    {
-      "tag": "slowlight:waxed_weathered_gloamwood_logs"
-    }
+    "#slowlight:waxed_weathered_gloamwood_logs"
   ],
   "result": {
     "count": 4,

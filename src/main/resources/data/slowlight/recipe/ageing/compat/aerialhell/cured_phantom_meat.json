@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:cooked_phantom_meat"
-  },
+  "ingredient": "aerialhell:cooked_phantom_meat",
   "result": {
     "id": "slowlight:cured_phantom_meat",
     "count": 1

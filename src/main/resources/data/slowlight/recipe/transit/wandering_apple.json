@@ -1,8 +1,6 @@
 {
   "type": "slowlight:transit",
-  "ingredient": {
-    "item": "minecraft:apple"
-  },
+  "ingredient": "minecraft:apple",
   "result": {
     "id": "slowlight:wandering_apple",
     "count": 1

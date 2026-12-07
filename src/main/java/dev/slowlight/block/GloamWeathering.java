@@ -9,14 +9,13 @@ import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.ItemInteractionResult;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.CeilingHangingSignBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
@@ -25,9 +24,11 @@ import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.phys.BlockHitResult;
-import net.neoforged.neoforge.common.ItemAbilities;
+import net.minecraft.tags.ItemTags;
 import net.neoforged.neoforge.common.ItemAbility;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.PressurePlateBlock;
@@ -58,7 +59,7 @@ public final class GloamWeathering {
     public static boolean outdoors(Level level, BlockPos pos) {
         for (Direction d : Direction.values()) {
             if (d != Direction.DOWN && level.canSeeSky(pos.relative(d))
-                    && !level.getBlockState(pos.relative(d)).isSolidRender(level, pos.relative(d))) {
+                    && !level.getBlockState(pos.relative(d)).isSolidRender()) {
                 return true;
             }
         }
@@ -251,12 +252,21 @@ public final class GloamWeathering {
             return age;
         }
 
+        /** An axe strips first, as on vanilla logs; scraping and wax come after, from the data maps. */
         @Override
-        public BlockState getToolModifiedState(BlockState state, UseOnContext context, ItemAbility ability, boolean simulate) {
-            if (ability == ItemAbilities.AXE_STRIP && stripped != null) {
-                return stripped.get().defaultBlockState().setValue(AXIS, state.getValue(AXIS));
+        protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+                                              InteractionHand hand, BlockHitResult hit) {
+            if (stripped == null || !stack.is(ItemTags.AXES)) {
+                return super.useItemOn(stack, state, level, pos, player, hand, hit);
             }
-            return super.getToolModifiedState(state, context, ability, simulate);
+            if (!level.isClientSide()) {
+                BlockState next = stripped.get().defaultBlockState().setValue(AXIS, state.getValue(AXIS));
+                level.setBlock(pos, next, Block.UPDATE_ALL_IMMEDIATE);
+                level.playSound(null, pos, SoundEvents.AXE_STRIP.value(), SoundSource.BLOCKS, 1.0F, 1.0F);
+                level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(player, next));
+                stack.hurtAndBreak(1, player, hand);
+            }
+            return InteractionResult.SUCCESS;
         }
 
         @Override
@@ -279,7 +289,7 @@ public final class GloamWeathering {
         level.setBlock(pos, next, Block.UPDATE_ALL_IMMEDIATE);
         BlockEntity now = level.getBlockEntity(pos);
         if (data != null && now != null) {
-            now.loadWithComponents(data, level.registryAccess());
+            now.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), data));
             now.setChanged();
             level.sendBlockUpdated(pos, next, next, Block.UPDATE_ALL);
         }
@@ -294,16 +304,16 @@ public final class GloamWeathering {
     }
 
     /** An axe on a sign takes the wax off, or else a step. Null when it does neither, so the sign acts as usual. */
-    static ItemInteractionResult scrapeSign(BlockState state, ItemStack stack, Level level, BlockPos pos, Player player,
-                                            InteractionHand hand) {
-        if (!stack.canPerformAction(ItemAbilities.AXE_SCRAPE) || !(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) {
+    static InteractionResult scrapeSign(BlockState state, ItemStack stack, Level level, BlockPos pos, Player player,
+                                        InteractionHand hand) {
+        if (!stack.is(ItemTags.AXES) || !(level.getBlockEntity(pos) instanceof SignBlockEntity sign)) {
             return null;
         }
         if (sign.isWaxed()) {
-            if (!level.isClientSide) {
+            if (!level.isClientSide()) {
                 sign.setWaxed(false);
                 level.sendBlockUpdated(pos, state, state, Block.UPDATE_ALL);
-                level.playSound(null, pos, SoundEvents.AXE_WAX_OFF, SoundSource.BLOCKS, 1.0F, 1.0F);
+                level.playSound(null, pos, SoundEvents.AXE_WAX_OFF.value(), SoundSource.BLOCKS, 1.0F, 1.0F);
                 level.levelEvent(null, 3004, pos, 0);
             }
         } else {
@@ -311,17 +321,17 @@ public final class GloamWeathering {
             if (previous.isEmpty()) {
                 return null;
             }
-            if (!level.isClientSide) {
+            if (!level.isClientSide()) {
                 swapSign(level, pos, previous.get());
-                level.playSound(null, pos, SoundEvents.AXE_SCRAPE, SoundSource.BLOCKS, 1.0F, 1.0F);
+                level.playSound(null, pos, SoundEvents.AXE_SCRAPE.value(), SoundSource.BLOCKS, 1.0F, 1.0F);
                 level.levelEvent(null, 3005, pos, 0);
             }
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(player, state));
-            stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
+            stack.hurtAndBreak(1, player, hand);
         }
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     public static class Sign extends StandingSignBlock implements WeatheringCopper {
@@ -348,9 +358,9 @@ public final class GloamWeathering {
         }
 
         @Override
-        protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
-                                                  InteractionHand hand, BlockHitResult hit) {
-            ItemInteractionResult r = scrapeSign(state, stack, level, pos, player, hand);
+        protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+                                              InteractionHand hand, BlockHitResult hit) {
+            InteractionResult r = scrapeSign(state, stack, level, pos, player, hand);
             return r != null ? r : super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
     }
@@ -379,9 +389,9 @@ public final class GloamWeathering {
         }
 
         @Override
-        protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
-                                                  InteractionHand hand, BlockHitResult hit) {
-            ItemInteractionResult r = scrapeSign(state, stack, level, pos, player, hand);
+        protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+                                              InteractionHand hand, BlockHitResult hit) {
+            InteractionResult r = scrapeSign(state, stack, level, pos, player, hand);
             return r != null ? r : super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
     }
@@ -410,9 +420,9 @@ public final class GloamWeathering {
         }
 
         @Override
-        protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
-                                                  InteractionHand hand, BlockHitResult hit) {
-            ItemInteractionResult r = scrapeSign(state, stack, level, pos, player, hand);
+        protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+                                              InteractionHand hand, BlockHitResult hit) {
+            InteractionResult r = scrapeSign(state, stack, level, pos, player, hand);
             return r != null ? r : super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
     }
@@ -441,9 +451,9 @@ public final class GloamWeathering {
         }
 
         @Override
-        protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
-                                                  InteractionHand hand, BlockHitResult hit) {
-            ItemInteractionResult r = scrapeSign(state, stack, level, pos, player, hand);
+        protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+                                              InteractionHand hand, BlockHitResult hit) {
+            InteractionResult r = scrapeSign(state, stack, level, pos, player, hand);
             return r != null ? r : super.useItemOn(stack, state, level, pos, player, hand, hit);
         }
     }

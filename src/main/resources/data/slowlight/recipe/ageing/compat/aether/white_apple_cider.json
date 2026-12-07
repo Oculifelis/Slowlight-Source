@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aether:white_apple"
-  },
+  "ingredient": "aether:white_apple",
   "result": {
     "id": "slowlight:white_apple_cider",
     "count": 1

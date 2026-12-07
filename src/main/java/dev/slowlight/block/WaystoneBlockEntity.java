@@ -9,11 +9,13 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.world.Containers;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import dev.slowlight.item.HalfPearlItem;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -21,7 +23,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -42,7 +47,7 @@ public class WaystoneBlockEntity extends BlockEntity {
     private int pearls;
     private ItemStack outbox = ItemStack.EMPTY;
     private long lastIn;
-    private @Nullable IItemHandler sides, bottom, all;
+    private @Nullable ResourceHandler<ItemResource> sides, bottom, all;
 
     public WaystoneBlockEntity(BlockPos pos, BlockState state) {
         super(SlowlightWays.WAYSTONE_BE.get(), pos, state);
@@ -118,7 +123,7 @@ public class WaystoneBlockEntity extends BlockEntity {
         return out;
     }
 
-    public IItemHandler itemHandler(@Nullable Direction side) {
+    public ResourceHandler<ItemResource> itemHandler(@Nullable Direction side) {
         if (side == null) {
             return all == null ? all = new Handler(true, true) : all;
         }
@@ -163,6 +168,7 @@ public class WaystoneBlockEntity extends BlockEntity {
         server.playSound(null, pos, SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.BLOCKS, 0.8F, 0.8F);
     }
 
+    /** "in 2 days", "today", for a tick count still to wait. */
     /** What Jade shows: the pairing, anything on the way out, what waits here, the pearl store and the outbox. */
     public List<Component> jadeLines(ServerLevel server) {
         List<Component> lines = new ArrayList<>();
@@ -190,7 +196,6 @@ public class WaystoneBlockEntity extends BlockEntity {
         return lines;
     }
 
-    /** "in 2 days", "today", for a tick count still to wait. */
     static Component when(long ticks) {
         if (ticks <= AgeingRecipe.TICKS_PER_DAY) {
             return Component.translatable("block.slowlight.waystone.today");
@@ -200,39 +205,82 @@ public class WaystoneBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        if (pair != null) {
-            tag.putUUID("pair", pair);
-        }
-        if (name != null) {
-            tag.putString("CustomName", Component.Serializer.toJson(name, registries));
-        }
-        ListTag items = new ListTag();
-        arrived.stream().filter(i -> !i.isEmpty()).forEach(i -> items.add(i.save(registries)));
-        tag.put("arrived", items);
-        tag.putInt("pearls", pearls);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.storeNullable("pair", UUIDUtil.CODEC, pair);
+        output.storeNullable("CustomName", ComponentSerialization.CODEC, name);
+        ValueOutput.TypedOutputList<ItemStack> items = output.list("arrived", ItemStack.CODEC);
+        arrived.stream().filter(i -> !i.isEmpty()).forEach(items::add);
+        output.putInt("pearls", pearls);
         if (!outbox.isEmpty()) {
-            tag.put("outbox", outbox.save(registries));
+            output.store("outbox", ItemStack.CODEC, outbox);
         }
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        pair = tag.hasUUID("pair") ? tag.getUUID("pair") : null;
-        name = tag.contains("CustomName", Tag.TAG_STRING)
-                ? Component.Serializer.fromJson(tag.getString("CustomName"), registries) : null;
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        pair = input.read("pair", UUIDUtil.CODEC).orElse(null);
+        name = input.read("CustomName", ComponentSerialization.CODEC).orElse(null);
         arrived.clear();
-        for (Tag t : tag.getList("arrived", Tag.TAG_COMPOUND)) {
-            ItemStack.parse(registries, t).ifPresent(arrived::add);
-        }
-        pearls = tag.getInt("pearls");
-        outbox = ItemStack.parseOptional(registries, tag.getCompound("outbox"));
+        input.listOrEmpty("arrived", ItemStack.CODEC).stream().forEach(arrived::add);
+        pearls = input.getIntOr("pearls", 0);
+        outbox = input.read("outbox", ItemStack.CODEC).orElse(ItemStack.EMPTY);
     }
 
+    /** Broken: what had arrived spills, and the stone gives its half back, still knowing where the other stone stands. */
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (level instanceof ServerLevel server) {
+            for (ItemStack item : takeStored()) {
+                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), item);
+            }
+            for (ItemStack item : takeArrived()) {
+                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), item);
+            }
+            if (pair != null) {
+                WaystoneNetwork net = WaystoneNetwork.get(server.getServer());
+                GlobalPos here = here();
+                net.leave(pair, here);
+                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(),
+                        HalfPearlItem.of(pair, net.partner(pair, here)));
+            }
+        }
+        super.preRemoveSideEffects(pos, state);
+    }
+
+    private record State(int pearls, ItemStack outbox, List<ItemStack> arrived, long lastIn) {
+    }
+
+    /** Rolls the store, outbox and arrived items back when a hopper or pipe only simulates or aborts. */
+    private final SnapshotJournal<State> journal = new SnapshotJournal<>() {
+        @Override
+        protected State createSnapshot() {
+            List<ItemStack> copy = new ArrayList<>(arrived.size());
+            for (ItemStack s : arrived) {
+                copy.add(s.copy());
+            }
+            return new State(pearls, outbox.copy(), copy, lastIn);
+        }
+
+        @Override
+        protected void revertToSnapshot(State snapshot) {
+            pearls = snapshot.pearls();
+            outbox = snapshot.outbox();
+            arrived.clear();
+            arrived.addAll(snapshot.arrived());
+            lastIn = snapshot.lastIn();
+        }
+
+        @Override
+        protected void onRootCommit(State originalState) {
+            arrived.removeIf(ItemStack::isEmpty);
+            setChanged();
+        }
+    };
+
     /** Slot 0 the pearl store, slot 1 the outbox, then one slot per arrived stack. */
-    private final class Handler implements IItemHandler {
+    private final class Handler implements ResourceHandler<ItemResource> {
         private final boolean in, out;
 
         Handler(boolean in, boolean out) {
@@ -240,80 +288,88 @@ public class WaystoneBlockEntity extends BlockEntity {
             this.out = out;
         }
 
+        private ItemStack stack(int index) {
+            if (index == 0) {
+                return pearls > 0 ? new ItemStack(SlowlightWays.CHORUS_PEARL.get(), pearls) : ItemStack.EMPTY;
+            }
+            if (index == 1) {
+                return outbox;
+            }
+            return index - 2 < arrived.size() ? arrived.get(index - 2) : ItemStack.EMPTY;
+        }
+
         @Override
-        public int getSlots() {
+        public int size() {
             return 2 + arrived.size();
         }
 
         @Override
-        public ItemStack getStackInSlot(int slot) {
-            if (slot == 0) {
-                return pearls > 0 ? new ItemStack(SlowlightWays.CHORUS_PEARL.get(), pearls) : ItemStack.EMPTY;
-            }
-            if (slot == 1) {
-                return outbox;
-            }
-            return slot - 2 < arrived.size() ? arrived.get(slot - 2) : ItemStack.EMPTY;
+        public ItemResource getResource(int index) {
+            return ItemResource.of(stack(index));
         }
 
         @Override
-        public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            if (!in || stack.isEmpty() || !isItemValid(slot, stack)) {
-                return stack;
+        public long getAmountAsLong(int index) {
+            return stack(index).getCount();
+        }
+
+        @Override
+        public long getCapacityAsLong(int index, ItemResource resource) {
+            if (index == 0) {
+                return PEARL_STORE;
+            }
+            return resource.isEmpty() ? 64 : resource.getMaxStackSize();
+        }
+
+        @Override
+        public boolean isValid(int index, ItemResource resource) {
+            if (index == 0) {
+                return resource.is(SlowlightWays.CHORUS_PEARL.get());
+            }
+            return index == 1 && pair != null;
+        }
+
+        @Override
+        public int insert(int index, ItemResource resource, int amount, TransactionContext transaction) {
+            if (!in || resource.isEmpty() || amount <= 0 || index < 0 || index >= size() || !isValid(index, resource)) {
+                return 0;
             }
             int room;
-            if (slot == 0) {
+            if (index == 0) {
                 room = PEARL_STORE - pearls;
             } else if (outbox.isEmpty()) {
-                room = stack.getMaxStackSize();
+                room = resource.getMaxStackSize();
             } else {
-                room = ItemStack.isSameItemSameComponents(outbox, stack) ? outbox.getMaxStackSize() - outbox.getCount() : 0;
+                room = resource.matches(outbox) ? outbox.getMaxStackSize() - outbox.getCount() : 0;
             }
-            int n = Math.min(room, stack.getCount());
+            int n = Math.min(room, amount);
             if (n <= 0) {
-                return stack;
+                return 0;
             }
-            if (!simulate) {
-                if (slot == 0) {
-                    pearls += n;
-                } else {
-                    outbox = outbox.isEmpty() ? stack.copyWithCount(n) : outbox.copyWithCount(outbox.getCount() + n);
-                    lastIn = level == null ? 0L : level.getGameTime();
-                }
-                setChanged();
+            journal.updateSnapshots(transaction);
+            if (index == 0) {
+                pearls += n;
+            } else {
+                outbox = outbox.isEmpty() ? resource.toStack(n) : outbox.copyWithCount(outbox.getCount() + n);
+                lastIn = level == null ? 0L : level.getGameTime();
             }
-            return stack.copyWithCount(stack.getCount() - n);
+            return n;
         }
 
         @Override
-        public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            if (!out || slot < 2 || slot - 2 >= arrived.size() || amount <= 0) {
-                return ItemStack.EMPTY;
+        public int extract(int index, ItemResource resource, int amount, TransactionContext transaction) {
+            if (!out || index < 2 || index - 2 >= arrived.size() || amount <= 0 || resource.isEmpty()) {
+                return 0;
             }
-            ItemStack have = arrived.get(slot - 2);
+            ItemStack have = arrived.get(index - 2);
+            if (have.isEmpty() || !resource.matches(have)) {
+                return 0;
+            }
             int n = Math.min(amount, have.getCount());
-            ItemStack got = have.copyWithCount(n);
-            if (!simulate) {
-                have.shrink(n);
-                if (have.isEmpty()) {
-                    arrived.remove(slot - 2);
-                }
-                setChanged();
-            }
-            return got;
-        }
-
-        @Override
-        public int getSlotLimit(int slot) {
-            return slot == 0 ? PEARL_STORE : 64;
-        }
-
-        @Override
-        public boolean isItemValid(int slot, ItemStack stack) {
-            if (slot == 0) {
-                return stack.is(SlowlightWays.CHORUS_PEARL.get());
-            }
-            return slot == 1 && pair != null;
+            journal.updateSnapshots(transaction);
+            // Emptied stacks stay in place until the commit so slot numbers hold for the whole transaction.
+            have.shrink(n);
+            return n;
         }
     }
 }

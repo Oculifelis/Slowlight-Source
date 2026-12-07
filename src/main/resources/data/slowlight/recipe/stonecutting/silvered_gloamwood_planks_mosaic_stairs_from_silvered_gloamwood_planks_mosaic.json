@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:silvered_gloamwood_planks_mosaic"
-  },
+  "ingredient": "slowlight:silvered_gloamwood_planks_mosaic",
   "result": {
     "id": "slowlight:silvered_gloamwood_planks_mosaic_stairs",
     "count": 1

@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:blueberry"
-  },
+  "ingredient": "twilightforest:blueberry",
   "result": {
     "id": "slowlight:twilight_blueberry_preserve",
     "count": 1

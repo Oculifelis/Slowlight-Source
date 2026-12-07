@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:rotten_leather"
-  },
+  "ingredient": "aerialhell:rotten_leather",
   "result": {
     "id": "minecraft:leather",
     "count": 1

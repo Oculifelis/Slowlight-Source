@@ -1,10 +1,8 @@
 package dev.slowlight;
 
-import dev.slowlight.item.MeadItem;
 import java.util.List;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -33,21 +31,18 @@ public final class SlowlightFireflies {
     public static final DeferredItem<BlockItem> BLUEFLY_LANTERN_ITEM = SlowlightItems.ITEMS.registerSimpleBlockItem(BLUEFLY_LANTERN);
 
     /** Mead aged a few nights beside a Colorfly bottle: Night Vision for three minutes and a short glow. */
-    public static final DeferredItem<Item> FIREFLY_MEAD = SlowlightItems.ITEMS.register("firefly_mead",
-            () -> new MeadItem(new Item.Properties().stacksTo(16).food(new FoodProperties.Builder()
-                    .nutrition(6).saturationModifier(0.6F).alwaysEdible()
-                    .effect(() -> new MobEffectInstance(MobEffects.NIGHT_VISION, 180 * 20), 1.0F)
-                    .effect(() -> new MobEffectInstance(MobEffects.GLOWING, 30 * 20), 1.0F)
-                    .build())));
+    public static final DeferredItem<Item> FIREFLY_MEAD = SlowlightItems.ITEMS.registerSimpleItem("firefly_mead",
+            p -> SlowlightItems.drink(p, 6, 0.6F, new MobEffectInstance(MobEffects.NIGHT_VISION, 180 * 20),
+                    new MobEffectInstance(MobEffects.GLOWING, 30 * 20)));
 
     private static DeferredBlock<Block> lantern(String name, MapColor color) {
-        return SlowlightBlocks.BLOCKS.register(name, () -> new LanternBlock(BlockBehaviour.Properties.of()
+        return SlowlightBlocks.BLOCKS.registerBlock(name, LanternBlock::new, () -> BlockBehaviour.Properties.of()
                 .mapColor(color)
                 .strength(1.5F)
                 .sound(SoundType.LANTERN)
                 .lightLevel(s -> 12)
                 .noOcclusion()
-                .pushReaction(PushReaction.DESTROY)));
+                .pushReaction(PushReaction.POPPED));
     }
 
     static void fillTab(CreativeModeTab.Output output) {

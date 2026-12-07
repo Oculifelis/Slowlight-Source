@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundEvents;
@@ -12,6 +11,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -30,7 +31,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * cake, four wedges to a wheel, each one more filling than a slice of cake. A comparator reads how much is left.
  */
 public class CheeseWheelBlock extends HorizontalDirectionalBlock {
-    public static final MapCodec<CheeseWheelBlock> CODEC = simpleCodec(CheeseWheelBlock::new);
     /** Wedges eaten, 0 for a whole wheel. */
     public static final IntegerProperty WEDGES = IntegerProperty.create("wedges", 0, 3);
     public static final int NUTRITION = 4;
@@ -47,11 +47,6 @@ public class CheeseWheelBlock extends HorizontalDirectionalBlock {
     public CheeseWheelBlock(Properties properties) {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(WEDGES, 0));
-    }
-
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -92,7 +87,7 @@ public class CheeseWheelBlock extends HorizontalDirectionalBlock {
         if (!player.canEat(false)) {
             return InteractionResult.PASS;
         }
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
         eat(level, pos, state, player);
@@ -101,7 +96,7 @@ public class CheeseWheelBlock extends HorizontalDirectionalBlock {
 
     private static void eat(LevelAccessor level, BlockPos pos, BlockState state, Player player) {
         player.getFoodData().eat(NUTRITION, SATURATION);
-        level.playSound(null, pos, SoundEvents.GENERIC_EAT, SoundSource.PLAYERS, 0.8F, 0.9F + level.getRandom().nextFloat() * 0.2F);
+        level.playSound(null, pos, SoundEvents.GENERIC_EAT.value(), SoundSource.PLAYERS, 0.8F, 0.9F + level.getRandom().nextFloat() * 0.2F);
         level.gameEvent(player, GameEvent.EAT, pos);
         int wedges = state.getValue(WEDGES);
         if (wedges < 3) {
@@ -113,11 +108,11 @@ public class CheeseWheelBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbour, LevelAccessor level,
-                                     BlockPos pos, BlockPos neighbourPos) {
+    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+                                     Direction direction, BlockPos neighbourPos, BlockState neighbour, RandomSource random) {
         return direction == Direction.DOWN && !state.canSurvive(level, pos)
                 ? Blocks.AIR.defaultBlockState()
-                : super.updateShape(state, direction, neighbour, level, pos, neighbourPos);
+                : super.updateShape(state, level, ticks, pos, direction, neighbourPos, neighbour, random);
     }
 
     @Override
@@ -131,7 +126,7 @@ public class CheeseWheelBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
         return (4 - state.getValue(WEDGES)) * 3;
     }
 

@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:waxed_silvered_gloamwood_planks_wavy"
-  },
+  "ingredient": "slowlight:waxed_silvered_gloamwood_planks_wavy",
   "result": {
     "id": "slowlight:waxed_silvered_gloamwood_planks_wavy_stairs",
     "count": 1

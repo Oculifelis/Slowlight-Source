@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "undergarden:shiverstone_bricks"
-  },
+  "ingredient": "undergarden:shiverstone_bricks",
   "result": {
     "id": "undergarden:cracked_shiverstone_bricks",
     "count": 1

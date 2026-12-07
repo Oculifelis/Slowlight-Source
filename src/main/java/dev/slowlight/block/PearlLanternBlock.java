@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import java.util.Locale;
 import java.util.EnumMap;
 import java.util.Map;
@@ -16,6 +15,8 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.Blocks;
@@ -37,7 +38,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * the side of a block it hangs from an obsidian bracket on that wall.
  */
 public class PearlLanternBlock extends LanternBlock {
-    public static final MapCodec<PearlLanternBlock> CODEC = simpleCodec(PearlLanternBlock::new);
     public static final EnumProperty<Style> SHAPE = EnumProperty.create("shape", Style.class);
     /** The wall it hangs from, or none. */
     public static final EnumProperty<Wall> WALL = EnumProperty.create("wall", Wall.class);
@@ -100,12 +100,6 @@ public class PearlLanternBlock extends LanternBlock {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
-    public MapCodec<LanternBlock> codec() {
-        return (MapCodec<LanternBlock>) (MapCodec<?>) CODEC;
-    }
-
-    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
         builder.add(SHAPE, WALL);
@@ -136,14 +130,14 @@ public class PearlLanternBlock extends LanternBlock {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction direction, BlockState neighbor, LevelAccessor level,
-                                     BlockPos pos, BlockPos neighborPos) {
+    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+                                     Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random) {
         Direction wall = state.getValue(WALL).dir;
         if (wall == null) {
-            return super.updateShape(state, direction, neighbor, level, pos, neighborPos);
+            return super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
         }
         if (state.getValue(WATERLOGGED)) {
-            level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+            ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
         }
         return direction == wall && !state.canSurvive(level, pos) ? Blocks.AIR.defaultBlockState() : state;
     }
@@ -171,17 +165,11 @@ public class PearlLanternBlock extends LanternBlock {
         if (!player.isSecondaryUseActive()) {
             return InteractionResult.PASS;
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             Style next = Style.values()[(state.getValue(SHAPE).ordinal() + 1) % Style.values().length];
             level.setBlock(pos, state.setValue(SHAPE, next), 3);
             level.playSound(null, pos, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 0.7F, 1.3F);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
-    }
-
-    @Override
-    public void appendHoverText(net.minecraft.world.item.ItemStack stack, net.minecraft.world.item.Item.TooltipContext context,
-                                java.util.List<net.minecraft.network.chat.Component> tooltip, net.minecraft.world.item.TooltipFlag flag) {
-        tooltip.add(net.minecraft.network.chat.Component.translatable(getDescriptionId() + ".tip").withStyle(net.minecraft.ChatFormatting.GRAY));
+        return InteractionResult.SUCCESS;
     }
 }

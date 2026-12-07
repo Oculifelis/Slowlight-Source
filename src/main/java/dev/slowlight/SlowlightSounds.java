@@ -1,7 +1,7 @@
 package dev.slowlight;
 
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -21,13 +21,13 @@ public final class SlowlightSounds {
 
     private static DeferredHolder<SoundEvent, SoundEvent> block(String path) {
         return SOUNDS.register(path, () -> SoundEvent.createVariableRangeEvent(
-                ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, path)));
+                Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, path)));
     }
 
     private static DeferredHolder<SoundEvent, SoundEvent> record(String name) {
         String path = "music_disc." + name;
         return SOUNDS.register(path, () -> SoundEvent.createVariableRangeEvent(
-                ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, path)));
+                Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, path)));
     }
 
     private SlowlightSounds() {

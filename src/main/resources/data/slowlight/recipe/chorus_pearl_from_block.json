@@ -2,9 +2,7 @@
   "type": "minecraft:crafting_shapeless",
   "category": "misc",
   "ingredients": [
-    {
-      "item": "slowlight:pearl_block"
-    }
+    "slowlight:pearl_block"
   ],
   "result": {
     "id": "slowlight:chorus_pearl",

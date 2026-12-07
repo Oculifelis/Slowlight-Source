@@ -13,15 +13,9 @@
     " P "
   ],
   "key": {
-    "N": {
-      "item": "minecraft:iron_nugget"
-    },
-    "P": {
-      "item": "slowlight:gloamwood_planks"
-    },
-    "B": {
-      "item": "color:greenfly_bottle"
-    }
+    "N": "minecraft:iron_nugget",
+    "P": "slowlight:gloamwood_planks",
+    "B": "color:greenfly_bottle"
   },
   "result": {
     "id": "slowlight:greenfly_gloamwood_lantern",

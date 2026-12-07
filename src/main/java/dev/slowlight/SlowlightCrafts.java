@@ -12,7 +12,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
@@ -47,35 +47,36 @@ public final class SlowlightCrafts {
             COMPONENTS.registerComponentType("pressed_from", b -> b.persistent(BuiltInRegistries.ITEM.holderByNameCodec())
                     .networkSynchronized(ByteBufCodecs.holderRegistry(Registries.ITEM)));
 
-    public static final TagKey<Item> PRESSABLE = ItemTags.create(ResourceLocation.fromNamespaceAndPath(Slowlight.MOD_ID, "pressable"));
+    public static final TagKey<Item> PRESSABLE = ItemTags.create(Identifier.fromNamespaceAndPath(Slowlight.MOD_ID, "pressable"));
 
-    public static final DeferredBlock<Block> FLOWER_PRESS = SlowlightBlocks.BLOCKS.register("flower_press",
-            () -> new FlowerPressBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS)
-                    .mapColor(MapColor.TERRACOTTA_LIGHT_BLUE).noOcclusion()));
-    public static final DeferredItem<BlockItem> FLOWER_PRESS_ITEM = SlowlightItems.ITEMS.registerSimpleBlockItem(FLOWER_PRESS);
-    public static final DeferredItem<PressedFlowerItem> PRESSED_FLOWER = SlowlightItems.ITEMS.register("pressed_flower",
-            () -> new PressedFlowerItem(new Item.Properties()));
+    public static final DeferredBlock<Block> FLOWER_PRESS = SlowlightBlocks.BLOCKS.registerBlock("flower_press",
+            FlowerPressBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_PLANKS)
+                    .mapColor(MapColor.TERRACOTTA_LIGHT_BLUE).noOcclusion());
+    // Blocks lost their own hover text; the press's and the candle's grey hint lines come from their items.
+    public static final DeferredItem<BlockItem> FLOWER_PRESS_ITEM = SlowlightItems.tipped(FLOWER_PRESS);
+    public static final DeferredItem<PressedFlowerItem> PRESSED_FLOWER = SlowlightItems.ITEMS.registerItem("pressed_flower",
+            PressedFlowerItem::new, p -> p);
     /** Pressed Flowers laid on the ground or a wall; no item of its own (the Pressed Flower places it). */
-    public static final DeferredBlock<Block> PRESSED_FLOWERS = SlowlightBlocks.BLOCKS.register("pressed_flowers",
-            () -> new PressedFlowersBlock(BlockBehaviour.Properties.of().mapColor(MapColor.SAND).noCollission().instabreak()
-                    .noOcclusion().sound(SoundType.PINK_PETALS).pushReaction(PushReaction.DESTROY).noLootTable()
-                    .lightLevel(s -> s.getValue(PressedFlowersBlock.LIGHT))));
+    public static final DeferredBlock<Block> PRESSED_FLOWERS = SlowlightBlocks.BLOCKS.registerBlock("pressed_flowers",
+            PressedFlowersBlock::new, () -> BlockBehaviour.Properties.of().mapColor(MapColor.SAND).noCollision().instabreak()
+                    .noOcclusion().sound(SoundType.PINK_PETALS).pushReaction(PushReaction.POPPED).noLootTable()
+                    .lightLevel(s -> s.getValue(PressedFlowersBlock.LIGHT)));
 
-    public static final DeferredBlock<Block> SLOW_CANDLE = SlowlightBlocks.BLOCKS.register("slow_candle",
-            () -> new SlowCandleBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.CANDLE).mapColor(MapColor.SAND)
-                    .lightLevel(SlowCandleBlock::light)));
-    public static final DeferredItem<BlockItem> SLOW_CANDLE_ITEM = SlowlightItems.ITEMS.registerSimpleBlockItem(SLOW_CANDLE);
+    public static final DeferredBlock<Block> SLOW_CANDLE = SlowlightBlocks.BLOCKS.registerBlock("slow_candle",
+            SlowCandleBlock::new, () -> BlockBehaviour.Properties.ofFullCopy(Blocks.CANDLE).mapColor(MapColor.SAND)
+                    .lightLevel(SlowCandleBlock::light));
+    public static final DeferredItem<BlockItem> SLOW_CANDLE_ITEM = SlowlightItems.tipped(SLOW_CANDLE);
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<FlowerPressBlockEntity>> FLOWER_PRESS_BE =
-            SlowlightBlockEntities.BLOCK_ENTITIES.register("flower_press", () -> BlockEntityType.Builder
-                    .of(FlowerPressBlockEntity::new, FLOWER_PRESS.get()).build(null));
+            SlowlightBlockEntities.BLOCK_ENTITIES.register("flower_press",
+                    () -> new BlockEntityType<>(FlowerPressBlockEntity::new, FLOWER_PRESS.get()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<SlowCandleBlockEntity>> SLOW_CANDLE_BE =
-            SlowlightBlockEntities.BLOCK_ENTITIES.register("slow_candle", () -> BlockEntityType.Builder
-                    .of(SlowCandleBlockEntity::new, SLOW_CANDLE.get()).build(null));
+            SlowlightBlockEntities.BLOCK_ENTITIES.register("slow_candle",
+                    () -> new BlockEntityType<>(SlowCandleBlockEntity::new, SLOW_CANDLE.get()));
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PressedFlowersBlockEntity>> PRESSED_FLOWERS_BE =
-            SlowlightBlockEntities.BLOCK_ENTITIES.register("pressed_flowers", () -> BlockEntityType.Builder
-                    .of(PressedFlowersBlockEntity::new, PRESSED_FLOWERS.get()).build(null));
+            SlowlightBlockEntities.BLOCK_ENTITIES.register("pressed_flowers",
+                    () -> new BlockEntityType<>(PressedFlowersBlockEntity::new, PRESSED_FLOWERS.get()));
 
     /** A Pressed Flower made from this flower. */
     public static ItemStack pressed(Holder<Item> flower) {

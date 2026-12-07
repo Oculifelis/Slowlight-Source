@@ -5,8 +5,7 @@ import dev.slowlight.block.SandglassBlock;
 import dev.slowlight.block.SandglassBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
@@ -33,8 +32,6 @@ public final class GlassChecks {
     public static volatile boolean sandglassReady;
     public static volatile boolean clientWantsTurn;
     public static volatile boolean turnStarted;
-    /** Client asks for the sand this far through its turn (0 to 1), or -1; -1 again once it is set. */
-    public static volatile float drainWant = -1.0F;
 
     /** Rows top to bottom, X where glass goes. */
     private static final String[][] LAYOUTS = {
@@ -53,7 +50,7 @@ public final class GlassChecks {
     }
 
     private static Block block(String id) {
-        return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("slowlight", id));
+        return BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("slowlight", id));
     }
 
     @SubscribeEvent
@@ -83,16 +80,6 @@ public final class GlassChecks {
             check("sandglass.turns", level.getBlockState(SANDGLASS).getValue(SandglassBlock.TURNING),
                     "a click sets the next day count and turns the glass over");
             turnStarted = true;
-        }
-        if (drainWant >= 0.0F && level.getBlockEntity(SANDGLASS) instanceof SandglassBlockEntity glass) {
-            // Wind the clock back as if the glass had turned that long ago; the renderer reads it from the client copy.
-            CompoundTag tag = glass.saveWithoutMetadata(level.registryAccess());
-            long total = (long) Math.max(1, glass.days()) * dev.slowlight.recipe.AgeingRecipe.TICKS_PER_DAY;
-            tag.putLong("StartedAt", level.getGameTime() - (long) (drainWant * total));
-            glass.loadWithComponents(tag, level.registryAccess());
-            glass.setChanged();
-            level.sendBlockUpdated(SANDGLASS, glass.getBlockState(), glass.getBlockState(), 3);
-            drainWant = -1.0F;
         }
     }
 

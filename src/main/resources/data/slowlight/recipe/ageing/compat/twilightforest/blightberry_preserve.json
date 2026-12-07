@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "twilightforest:blightberry"
-  },
+  "ingredient": "twilightforest:blightberry",
   "result": {
     "id": "slowlight:blightberry_preserve",
     "count": 1

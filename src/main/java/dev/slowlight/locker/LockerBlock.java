@@ -1,8 +1,5 @@
 package dev.slowlight.locker;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.slowlight.SlowlightLockers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -17,7 +14,6 @@ import net.minecraft.world.Container;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -27,7 +23,8 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -41,11 +38,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,11 +52,7 @@ import java.util.List;
  * has its partner on its facing's clockwise side.
  */
 public class LockerBlock extends BaseEntityBlock {
-    public static final MapCodec<LockerBlock> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            Codec.BOOL.fieldOf("lockable").forGetter(b -> b.lockable),
-            propertiesCodec()
-    ).apply(i, LockerBlock::new));
-    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
     public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
     public static final EnumProperty<ChestType> TYPE = BlockStateProperties.CHEST_TYPE;
 
@@ -71,11 +63,6 @@ public class LockerBlock extends BaseEntityBlock {
         this.lockable = lockable;
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH)
                 .setValue(HALF, DoubleBlockHalf.LOWER).setValue(TYPE, ChestType.SINGLE));
-    }
-
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
     }
 
     public boolean lockable() {
@@ -103,7 +90,7 @@ public class LockerBlock extends BaseEntityBlock {
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
         Level level = ctx.getLevel();
         BlockPos pos = ctx.getClickedPos();
-        if (pos.getY() >= level.getMaxBuildHeight() - 1 || !level.getBlockState(pos.above()).canBeReplaced(ctx)) {
+        if (pos.getY() >= level.getMaxY() || !level.getBlockState(pos.above()).canBeReplaced(ctx)) {
             return null;
         }
         Direction facing = ctx.getHorizontalDirection().getOpposite();
@@ -129,8 +116,8 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected BlockState updateShape(BlockState state, Direction dir, BlockState neighbour, LevelAccessor level,
-                                     BlockPos pos, BlockPos neighbourPos) {
+    protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+                                     Direction dir, BlockPos neighbourPos, BlockState neighbour, RandomSource random) {
         boolean lower = state.getValue(HALF) == DoubleBlockHalf.LOWER;
         if (lower && dir == Direction.UP) {
             return neighbour.is(this) && neighbour.getValue(HALF) == DoubleBlockHalf.UPPER ? state : Blocks.AIR.defaultBlockState();
@@ -160,7 +147,7 @@ public class LockerBlock extends BaseEntityBlock {
     @Override
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         // In creative the lower half would otherwise drop the locker when the upper half is broken.
-        if (!level.isClientSide && player.isCreative() && state.getValue(HALF) == DoubleBlockHalf.UPPER) {
+        if (!level.isClientSide() && player.isCreative() && state.getValue(HALF) == DoubleBlockHalf.UPPER) {
             BlockPos below = pos.below();
             BlockState lower = level.getBlockState(below);
             if (lower.is(this) && lower.getValue(HALF) == DoubleBlockHalf.LOWER) {
@@ -172,13 +159,8 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof LockerBlockEntity be) {
-            Containers.dropContents(level, pos, be);
-            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), be.takeLock());
-            level.updateNeighbourForOutputSignal(pos, this);
-        }
-        super.onRemove(state, level, pos, newState, moved);
+    protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean movedByPiston) {
+        Containers.updateNeighboursAfterDestroy(state, level, pos);
     }
 
     @Override
@@ -208,7 +190,7 @@ public class LockerBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return level.isClientSide && state.getValue(HALF) == DoubleBlockHalf.LOWER
+        return level.isClientSide() && state.getValue(HALF) == DoubleBlockHalf.LOWER
                 ? createTickerHelper(type, SlowlightLockers.LOCKER_BE.get(), LockerBlockEntity::clientTick) : null;
     }
 
@@ -270,46 +252,46 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
         if (!lockable || !stack.is(SlowlightLockers.LOCK.get())) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         LockerBlockEntity be = entity(level, state, pos);
         if (be == null || be.isLocked()) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         if (!stack.has(SlowlightLockers.LOCK_ID.get())) {
-            if (!level.isClientSide) {
-                player.displayClientMessage(Component.translatable("message.slowlight.lock_blank"), true);
+            if (!level.isClientSide()) {
+                player.sendOverlayMessage(Component.translatable("message.slowlight.lock_blank"));
             }
-            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            return InteractionResult.SUCCESS;
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             be.setLock(stack.copyWithCount(1));
             stack.consume(1, player);
             level.playSound(null, be.getBlockPos().above(), SoundEvents.IRON_TRAPDOOR_CLOSE, SoundSource.BLOCKS, 0.6F, 1.3F);
         }
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
         LockerBlockEntity be = entity(level, state, pos);
         if (be == null) {
-            return InteractionResult.CONSUME;
+            return InteractionResult.SUCCESS;
         }
         List<LockerBlockEntity> pieces = pieces(be);
         if (!KeyItem.opens(player.getMainHandItem(), pieces)) {
-            player.displayClientMessage(Component.translatable("container.isLocked", be.getDisplayName()), true);
+            player.sendOverlayMessage(Component.translatable("container.isLocked", be.getDisplayName()));
             level.playSound(null, be.getBlockPos().above(), SoundEvents.CHEST_LOCKED, SoundSource.BLOCKS, 1.0F, 1.0F);
-            return InteractionResult.CONSUME;
+            return InteractionResult.SUCCESS;
         }
         open(player, be, pieces);
-        return InteractionResult.CONSUME;
+        return InteractionResult.SUCCESS;
     }
 
     private static void open(Player player, LockerBlockEntity be, List<LockerBlockEntity> pieces) {
@@ -356,7 +338,7 @@ public class LockerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
         return AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(lowerPos(state, pos)));
     }
 }

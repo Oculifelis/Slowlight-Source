@@ -4,16 +4,10 @@
   "group": "hanging_sign",
   "key": {
     "#": [
-      {
-        "item": "slowlight:weathered_stripped_gloamwood_log"
-      },
-      {
-        "item": "slowlight:waxed_weathered_stripped_gloamwood_log"
-      }
+      "slowlight:weathered_stripped_gloamwood_log",
+      "slowlight:waxed_weathered_stripped_gloamwood_log"
     ],
-    "X": {
-      "item": "minecraft:chain"
-    }
+    "X": "minecraft:iron_chain"
   },
   "pattern": [
     "X X",

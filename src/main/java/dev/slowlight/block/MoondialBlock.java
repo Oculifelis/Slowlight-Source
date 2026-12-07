@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,6 +11,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -25,6 +25,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The Sundial's night twin: a slate dial with a silver disc that shows the moon. A comparator reads 1 at the full moon,
@@ -33,7 +34,6 @@ import java.util.List;
  * daylight too, and a farm can be readied before the full moon rises.
  */
 public class MoondialBlock extends HorizontalDirectionalBlock {
-    public static final MapCodec<MoondialBlock> CODEC = simpleCodec(MoondialBlock::new);
 
     /** 0 for no moon at all, else the moon phase plus one. Kept in the state for the comparator and the model. */
     public static final IntegerProperty PHASE = IntegerProperty.create("phase", 0, 8);
@@ -45,11 +45,6 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
     public MoondialBlock(Properties properties) {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PHASE, 0));
-    }
-
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -69,15 +64,15 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
 
     /** The reading for this spot right now: the moon phase plus one, or 0 with no moon to see. */
     public static int reading(Level level, BlockPos pos) {
-        if (!level.dimensionType().natural() || level.dimensionType().hasFixedTime() || pos.getY() + 1 < level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ())) {
+        if (!level.dimensionType().hasSkyLight() || level.dimensionType().hasFixedTime() || pos.getY() + 1 < level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ())) {
             return 0;
         }
-        return level.getMoonPhase() + 1;
+        return dev.slowlight.recipe.AgeingCondition.moonPhase(level, pos) + 1;
     }
 
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moved) {
-        if (!level.isClientSide && !old.is(this)) {
+        if (!level.isClientSide() && !old.is(this)) {
             level.scheduleTick(pos, this, 1);
         }
     }
@@ -94,14 +89,14 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             int phase = reading(level, pos);
-            player.displayClientMessage(phase == 0
+            player.sendOverlayMessage(phase == 0
                     ? Component.translatable("block.slowlight.moondial.none")
                     : Component.translatable("block.slowlight.moondial.reads",
-                            Component.translatable("block.slowlight.moondial.phase." + (phase - 1)), phase), true);
+                            Component.translatable("block.slowlight.moondial.phase." + (phase - 1)), phase));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -110,12 +105,7 @@ public class MoondialBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
         return state.getValue(PHASE);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("block.slowlight.moondial.tip").withStyle(ChatFormatting.GRAY));
     }
 }

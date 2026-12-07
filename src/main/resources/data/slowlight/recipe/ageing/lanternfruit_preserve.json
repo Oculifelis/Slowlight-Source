@@ -1,8 +1,6 @@
 {
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "slowlight:candied_lanternfruit"
-  },
+  "ingredient": "slowlight:candied_lanternfruit",
   "result": {
     "id": "slowlight:lanternfruit_preserve",
     "count": 1

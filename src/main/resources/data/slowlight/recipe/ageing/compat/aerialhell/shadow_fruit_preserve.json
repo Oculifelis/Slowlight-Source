@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:purple_shadow_fruit"
-  },
+  "ingredient": "aerialhell:purple_shadow_fruit",
   "result": {
     "id": "slowlight:shadow_fruit_preserve",
     "count": 1

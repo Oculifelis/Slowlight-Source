@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -26,7 +25,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * it gives Duskbloom Petals and seeds. Bone meal hurries it as it does any crop.
  */
 public class DuskbloomCropBlock extends CropBlock {
-    public static final MapCodec<DuskbloomCropBlock> CODEC = simpleCodec(DuskbloomCropBlock::new);
     public static final IntegerProperty AGE = BlockStateProperties.AGE_3;
     public static final int MAX_AGE = 3;
     /** Light of the ripe, open plant: a glow to find the field by, nothing more. */
@@ -41,10 +39,6 @@ public class DuskbloomCropBlock extends CropBlock {
         super(properties);
     }
 
-    @Override
-    public MapCodec<? extends CropBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -105,6 +99,6 @@ public class DuskbloomCropBlock extends CropBlock {
         if (!(level instanceof Level real)) {
             return false;
         }
-        return !real.dimensionType().hasSkyLight() || !real.isDay();
+        return !real.dimensionType().hasSkyLight() || !real.isBrightOutside();
     }
 }

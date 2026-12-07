@@ -10,11 +10,9 @@
           "name": "slowlight:pearl_chain"
         }
       ],
-      "conditions": [
-        {
-          "condition": "minecraft:survives_explosion"
-        }
-      ]
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
     }
   ],
   "random_sequence": "slowlight:blocks/pearl_chain"

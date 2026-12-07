@@ -6,9 +6,7 @@
     }
   ],
   "type": "slowlight:ageing",
-  "ingredient": {
-    "item": "aerialhell:volucite_aerial_berry"
-  },
+  "ingredient": "aerialhell:volucite_aerial_berry",
   "result": {
     "id": "slowlight:volucite_aerial_berry_preserve",
     "count": 1

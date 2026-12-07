@@ -1,8 +1,6 @@
 {
   "type": "minecraft:stonecutting",
-  "ingredient": {
-    "item": "slowlight:faded_gloamwood_planks_dotted"
-  },
+  "ingredient": "slowlight:faded_gloamwood_planks_dotted",
   "result": {
     "id": "slowlight:faded_gloamwood_planks_dotted_stairs",
     "count": 1

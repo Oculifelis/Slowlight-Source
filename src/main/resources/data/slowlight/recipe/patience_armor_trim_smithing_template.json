@@ -1,11 +1,18 @@
 {
   "type": "minecraft:crafting_shaped",
   "category": "misc",
-  "pattern": ["#S#", "#K#", "###"],
+  "pattern": [
+    "#S#",
+    "#K#",
+    "###"
+  ],
   "key": {
-    "#": { "item": "minecraft:diamond" },
-    "S": { "item": "slowlight:patience_armor_trim_smithing_template" },
-    "K": { "item": "slowlight:patient_kiln" }
+    "#": "minecraft:diamond",
+    "S": "slowlight:patience_armor_trim_smithing_template",
+    "K": "slowlight:patient_kiln"
   },
-  "result": { "id": "slowlight:patience_armor_trim_smithing_template", "count": 2 }
+  "result": {
+    "id": "slowlight:patience_armor_trim_smithing_template",
+    "count": 2
+  }
 }

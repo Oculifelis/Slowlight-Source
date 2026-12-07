@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.RandomSource;
@@ -27,7 +26,6 @@ import org.jetbrains.annotations.Nullable;
  * comes up together at dusk instead of straggling in one by one.
  */
 public class SlowlightLanternBlock extends LanternBlock {
-    public static final MapCodec<SlowlightLanternBlock> CODEC = simpleCodec(SlowlightLanternBlock::new);
     public static final BooleanProperty LIT = BlockStateProperties.LIT;
 
     private static final int CHECK_INTERVAL = 100;
@@ -45,11 +43,6 @@ public class SlowlightLanternBlock extends LanternBlock {
         registerDefaultState(defaultBlockState().setValue(LIT, false));
     }
 
-    @Override
-    @SuppressWarnings("unchecked")
-    public MapCodec<LanternBlock> codec() {
-        return (MapCodec<LanternBlock>) (MapCodec<?>) CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -124,6 +117,6 @@ public class SlowlightLanternBlock extends LanternBlock {
         if (!real.dimensionType().hasSkyLight()) {
             return true;
         }
-        return !real.isDay();
+        return !real.isBrightOutside();
     }
 }

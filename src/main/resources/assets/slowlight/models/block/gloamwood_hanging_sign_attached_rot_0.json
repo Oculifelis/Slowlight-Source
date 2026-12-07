@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/template_attached_hanging_sign_rot_0",
+  "textures": {
+    "all": "slowlight:block/gloamwood_hanging_sign",
+    "particle": "slowlight:block/stripped_gloamwood_log"
+  }
+}

@@ -1,14 +1,17 @@
 {
   "type": "neoforge:add_table",
-  "conditions": [
-    {
-      "condition": "neoforge:loot_table_id",
-      "loot_table_id": "minecraft:gameplay/sniffer_digging"
-    },
-    {
-      "condition": "minecraft:random_chance",
-      "chance": 0.1
-    }
-  ],
+  "condition": {
+    "type": "minecraft:all_of",
+    "terms": [
+      {
+        "type": "neoforge:loot_table_id",
+        "loot_table_id": "minecraft:gameplay/sniffer_digging"
+      },
+      {
+        "type": "minecraft:random_chance",
+        "chance": 0.1
+      }
+    ]
+  },
   "table": "slowlight:gameplay/sniffer_seeds"
 }

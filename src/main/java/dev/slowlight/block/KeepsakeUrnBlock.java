@@ -1,6 +1,5 @@
 package dev.slowlight.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.slowlight.SlowlightBlockEntities;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -10,7 +9,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -41,7 +39,6 @@ import java.util.List;
  * early cracks it: the urn is lost and everything spills out.
  */
 public class KeepsakeUrnBlock extends BaseEntityBlock {
-    public static final MapCodec<KeepsakeUrnBlock> CODEC = simpleCodec(KeepsakeUrnBlock::new);
     public static final BooleanProperty SEALED = BooleanProperty.create("sealed");
 
     /** Foot, belly, and neck with its lip; the same numbers as tools/make_models.py keepsake_urn(). */
@@ -53,10 +50,6 @@ public class KeepsakeUrnBlock extends BaseEntityBlock {
         registerDefaultState(stateDefinition.any().setValue(SEALED, false));
     }
 
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
-    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -80,27 +73,27 @@ public class KeepsakeUrnBlock extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return null;
         }
         return createTickerHelper(type, SlowlightBlockEntities.KEEPSAKE_URN.get(), KeepsakeUrnBlockEntity::serverTick);
     }
 
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                               Player player, InteractionHand hand, BlockHitResult hit) {
         if (!stack.is(Items.HONEYCOMB) || !(level.getBlockEntity(pos) instanceof KeepsakeUrnBlockEntity urn)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         if (urn.sealed()) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             urn.seal(level, pos, state);
             stack.consume(1, player);
-            player.displayClientMessage(Component.translatable("block.slowlight.keepsake_urn.sealed", urn.planned()), true);
+            player.sendOverlayMessage(Component.translatable("block.slowlight.keepsake_urn.sealed", urn.planned()));
         }
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     @Override
@@ -108,14 +101,14 @@ public class KeepsakeUrnBlock extends BaseEntityBlock {
         if (!(level.getBlockEntity(pos) instanceof KeepsakeUrnBlockEntity urn)) {
             return InteractionResult.PASS;
         }
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
         if (urn.sealed()) {
-            player.displayClientMessage(urn.status(), true);
+            player.sendOverlayMessage(urn.status());
         } else if (player.isSecondaryUseActive()) {
             urn.cyclePlanned();
-            player.displayClientMessage(urn.status(), true);
+            player.sendOverlayMessage(urn.status());
         } else {
             urn.openedBy(player);
             player.openMenu(urn);
@@ -124,17 +117,11 @@ public class KeepsakeUrnBlock extends BaseEntityBlock {
         return InteractionResult.CONSUME;
     }
 
+    /** The contents spill from the block entity's own removal hook; this only tells comparators. */
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof KeepsakeUrnBlockEntity urn) {
-            // The loot table drops the urn itself only when unsealed; sealed, the urn cracks (bricks) and spills.
-            if (urn.sealed()) {
-                level.playSound(null, pos, SoundEvents.DECORATED_POT_SHATTER, SoundSource.BLOCKS, 1.0F, 0.9F);
-            }
-            Containers.dropContents(level, pos, urn);
-            level.updateNeighbourForOutputSignal(pos, this);
-        }
-        super.onRemove(state, level, pos, newState, movedByPiston);
+    protected void affectNeighborsAfterRemoval(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos,
+            boolean movedByPiston) {
+        Containers.updateNeighboursAfterDestroy(state, level, pos);
     }
 
     @Override
@@ -143,12 +130,8 @@ public class KeepsakeUrnBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, net.minecraft.core.Direction direction) {
         return net.minecraft.world.inventory.AbstractContainerMenu.getRedstoneSignalFromBlockEntity(level.getBlockEntity(pos));
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("block.slowlight.keepsake_urn.tip").withStyle(ChatFormatting.GRAY));
-    }
 }

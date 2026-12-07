@@ -1,14 +1,17 @@
 {
   "type": "neoforge:add_table",
-  "conditions": [
-    {
-      "condition": "neoforge:loot_table_id",
-      "loot_table_id": "minecraft:archaeology/trail_ruins_rare"
-    },
-    {
-      "condition": "minecraft:random_chance",
-      "chance": 0.06
-    }
-  ],
+  "condition": {
+    "type": "minecraft:all_of",
+    "terms": [
+      {
+        "type": "neoforge:loot_table_id",
+        "loot_table_id": "minecraft:archaeology/trail_ruins_rare"
+      },
+      {
+        "type": "minecraft:random_chance",
+        "chance": 0.06
+      }
+    ]
+  },
   "table": "slowlight:archaeology/patience_sherd"
 }

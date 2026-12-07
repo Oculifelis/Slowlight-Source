@@ -11,7 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -68,7 +70,7 @@ public final class CraftsChecks {
     }
 
     private static Block block(String id) {
-        return BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("slowlight", id));
+        return BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("slowlight", id));
     }
 
     static void start(ServerLevel level) {
@@ -129,7 +131,7 @@ public final class CraftsChecks {
             for (BlockPos p : new BlockPos[]{OUT, IN}) {
                 BlockState s = level.getBlockState(p);
                 if (s.isRandomlyTicking()) {
-                    s.randomTick(level, p, level.random);
+                    s.randomTick(level, p, level.getRandom());
                 }
             }
         }
@@ -143,7 +145,7 @@ public final class CraftsChecks {
         for (int i = 0; i < 2000; i++) {
             BlockState s = level.getBlockState(OUT);
             if (s.isRandomlyTicking()) {
-                s.randomTick(level, OUT, level.random);
+                s.randomTick(level, OUT, level.getRandom());
             }
         }
         check("weathering.fence_outdoors", level.getBlockState(OUT).getBlock() != fence,
@@ -158,7 +160,7 @@ public final class CraftsChecks {
                                 .map(BlockState::getBlock).orElse(null) == block("waxed_faded_gloamwood_log")
                         && WeatheringCopper.getNext(block("waxed_faded_gloamwood_log")).isEmpty()
                         && block("silvered_gloamwood_log").defaultBlockState().is(BlockTags.LOGS)
-                        && block("waxed_silvered_stripped_gloamwood_log").defaultBlockState().is(BlockTags.LOGS_THAT_BURN)
+                        && block("waxed_silvered_stripped_gloamwood_log").defaultBlockState().is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.resources.Identifier.withDefaultNamespace("logs_that_burn")))
                         && WeatheringCopper.getNext(block("gloamwood_hanging_sign")).orElse(null) == block("faded_gloamwood_hanging_sign")
                         && WeatheringCopper.getNext(block("weathered_gloamwood_wall_sign")).orElse(null) == block("silvered_gloamwood_wall_sign"),
                 "logs, wood, stripped ones and signs step, wax and stay #logs");
@@ -194,8 +196,9 @@ public final class CraftsChecks {
         level.setBlock(waxedAt, block("weathered_gloamwood_sign").defaultBlockState(), 3);
         for (BlockPos p : new BlockPos[]{OUT, waxedAt}) {
             if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign) {
-                sign.setText(new net.minecraft.world.level.block.entity.SignText()
-                        .setMessage(0, net.minecraft.network.chat.Component.literal("Slowlight")), true);
+                sign.setText(net.minecraft.world.level.block.entity.SignText.EMPTY.asMutable()
+                        .setLine(0, net.minecraft.network.chat.Component.literal("Slowlight")).asImmutable(),
+                        net.minecraft.world.level.block.entity.SignTextSlot.FRONT);
                 sign.setWaxed(p == waxedAt);
             }
         }
@@ -203,12 +206,12 @@ public final class CraftsChecks {
             for (BlockPos p : new BlockPos[]{OUT, waxedAt}) {
                 BlockState s = level.getBlockState(p);
                 if (s.isRandomlyTicking()) {
-                    s.randomTick(level, p, level.random);
+                    s.randomTick(level, p, level.getRandom());
                 }
             }
         }
         String text = level.getBlockEntity(OUT) instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign
-                ? sign.getFrontText().getMessage(0, false).getString() : "(no sign)";
+                ? sign.getText(net.minecraft.world.level.block.entity.SignTextSlot.FRONT).getMessages(false).get(0).getString() : "(no sign)";
         check("weathering.sign_ages", level.getBlockState(OUT).getBlock() != block("gloamwood_sign") && text.equals("Slowlight"),
                 "2000 random ticks in the open: now " + BuiltInRegistries.BLOCK.getKey(level.getBlockState(OUT).getBlock())
                         + ", reading '" + text + "'");
@@ -220,7 +223,7 @@ public final class CraftsChecks {
                 && !s1.isWaxed() && level.getBlockState(waxedAt).getBlock() == block("weathered_gloamwood_sign");
         axer.gameMode.useItemOn(axer, level, axe, InteractionHand.MAIN_HAND, signHit);
         String after = level.getBlockEntity(waxedAt) instanceof net.minecraft.world.level.block.entity.SignBlockEntity s2
-                ? s2.getFrontText().getMessage(0, false).getString() : "(no sign)";
+                ? s2.getText(net.minecraft.world.level.block.entity.SignTextSlot.FRONT).getMessages(false).get(0).getString() : "(no sign)";
         check("weathering.sign_axe", waxOff && level.getBlockState(waxedAt).getBlock() == block("faded_gloamwood_sign")
                         && after.equals("Slowlight"),
                 "axe on a waxed Weathered sign: wax off " + waxOff + ", then "
@@ -236,7 +239,7 @@ public final class CraftsChecks {
                 "a pack's entry in #slowlight:pressable is accepted (fern)");
         CompoundTag tag = press.saveWithoutMetadata(level.registryAccess());
         tag.putLong("Since", level.getGameTime() - 3 * DAY - 1);
-        press.loadWithComponents(tag, level.registryAccess());
+        press.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), tag));
 
         // The candle: lit, with a day and a half already burned.
         level.setBlock(CANDLE.below(), Blocks.STONE.defaultBlockState(), 3);
@@ -258,25 +261,26 @@ public final class CraftsChecks {
         ct.putLong("Burned", DAY + DAY / 2);
         ct.putString("State", "lit");
         ct.putLong("LitAt", level.getGameTime());
-        candle.loadWithComponents(ct, level.registryAccess());
+        candle.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), ct));
         // The burn saves whole and comes back the same; a save from before State still loads lit, and a lit State
         // without its start time loads out rather than half lit.
         CompoundTag again = candle.saveWithoutMetadata(level.registryAccess());
         SlowCandleBlockEntity copy = new SlowCandleBlockEntity(CANDLE, level.getBlockState(CANDLE));
-        copy.loadWithComponents(again, level.registryAccess());
+        copy.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), again));
         CompoundTag legacy = again.copy();
         legacy.remove("State");
         SlowCandleBlockEntity old = new SlowCandleBlockEntity(CANDLE, level.getBlockState(CANDLE));
-        old.loadWithComponents(legacy, level.registryAccess());
+        old.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), legacy));
         CompoundTag half = again.copy();
         half.remove("LitAt");
         SlowCandleBlockEntity broken = new SlowCandleBlockEntity(CANDLE, level.getBlockState(CANDLE));
-        broken.loadWithComponents(half, level.registryAccess());
+        broken.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), half));
         check("candle.burn_saves", candle.burn() == SlowCandleBlockEntity.Burn.LIT
                         && copy.saveWithoutMetadata(level.registryAccess()).equals(again)
                         && old.burn() == SlowCandleBlockEntity.Burn.LIT
                         && broken.burn() == SlowCandleBlockEntity.Burn.OUT && !broken.saveWithoutMetadata(level.registryAccess()).contains("LitAt"),
                 "saved " + again + "; old save " + old.burn() + "; lit without LitAt " + broken.burn());
+
 
         // Pressed flowers laid down by the item, as a player would: four on the ground share a block, a fifth won't
         // fit; one used on the side of a block goes on the wall. Breaking gives each back, still its own flower.
@@ -359,7 +363,7 @@ public final class CraftsChecks {
                             && out.get(SlowlightCrafts.PRESSED_FROM.get()).value() == Items.POPPY,
                     "after three days: " + out + " from " + out.get(SlowlightCrafts.PRESSED_FROM.get()));
             check("press.names_it", out.getHoverName().getString().equals("Pressed Poppy"), "named '" + out.getHoverName().getString() + "'");
-            check("press.comparator", level.getBlockState(PRESS).getAnalogOutputSignal(level, PRESS) == 15, "a done press reads 15");
+            check("press.comparator", level.getBlockState(PRESS).getAnalogOutputSignal(level, PRESS, Direction.NORTH) == 15, "a done press reads 15");
             BlockState c = level.getBlockState(CANDLE);
             check("candle.burns_down", c.is(SlowlightCrafts.SLOW_CANDLE.get()) && c.getValue(SlowCandleBlock.STAGE) == 3
                             && c.getLightEmission(level, CANDLE) == 12,
@@ -376,7 +380,7 @@ public final class CraftsChecks {
      * and a full press. The player stands south of it, looking north. */
     private static void buildView(ServerLevel level) {
         MinecraftServer server = level.getServer();
-        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "time set 6000");
+        Autotime.set(level, 6000L);
         int z = 30;
         for (int x = 57; x <= 74; x++) {
             for (int dz = -1; dz <= 6; dz++) {
@@ -462,8 +466,9 @@ public final class CraftsChecks {
             level.setBlock(hang, block(pre[i] + "gloamwood_hanging_sign").defaultBlockState(), 3);
             for (BlockPos p : new BlockPos[]{wall, hangWall, stand, hang}) {
                 if (level.getBlockEntity(p) instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign) {
-                    sign.setText(new net.minecraft.world.level.block.entity.SignText()
-                            .setMessage(1, net.minecraft.network.chat.Component.literal(word[i])), true);
+                    sign.setText(net.minecraft.world.level.block.entity.SignText.EMPTY.asMutable()
+                            .setLine(1, net.minecraft.network.chat.Component.literal(word[i])).asImmutable(),
+                            net.minecraft.world.level.block.entity.SignTextSlot.FRONT);
                 }
             }
         }
